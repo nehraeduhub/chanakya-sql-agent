@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "chanakya-sql-agent"
+version = "1.0.0"
+description = "Offline chat-to-SQL agent for a local LLM (Ollama / OpenAI-compatible), with a web portal"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+authors = [{ name = "RJ Nehra" }]
+dependencies = [
+  "flask>=3.0",
+  "gunicorn>=22.0",
+  "sqlalchemy>=2.0",
+  "sqlglot>=25.0",
+  "cryptography>=42.0",
+]
+
+[project.optional-dependencies]
+postgresql = ["psycopg2-binary>=2.9"]
+mysql = ["pymysql>=1.1"]
+mssql = ["pymssql>=2.3"]
+mssql-odbc = ["pyodbc>=5.0"]
+oracle = ["oracledb>=2.0"]
+all = ["psycopg2-binary>=2.9", "pymysql>=1.1", "pymssql>=2.3", "oracledb>=2.0"]
+
+[project.scripts]
+chanakya-admin = "chanakya.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["chanakya*"]
+
+[tool.setuptools.package-data]
+"chanakya.web" = ["templates/*.html", "static/*"]

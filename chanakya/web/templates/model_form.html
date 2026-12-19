@@ -1,0 +1,40 @@
+{% extends "base.html" %}{% block title %}{{ 'Edit' if mid else 'Add' }} model{% endblock %}
+{% block body %}
+<main class="page narrow">
+  <p><a href="{{ url_for('portal_models') }}">‹ Models</a></p>
+  <h1>{{ 'Edit model' if mid else 'Add a model' }}</h1>
+  <form method="post" class="card form" id="model-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="id" value="{{ mid or '' }}">
+    <label>Name<input name="name" value="{{ m.name or 'Local Qwen' }}" required></label>
+    <label>Server type
+      <select name="provider" id="provider">
+        <option value="ollama" {{ 'selected' if (m.provider or 'ollama') == 'ollama' }}>Ollama</option>
+        <option value="openai" {{ 'selected' if m.provider == 'openai' }}>OpenAI-compatible (LM Studio, vLLM, llama.cpp, LocalAI)</option>
+      </select></label>
+    <label>Server URL<input name="base_url" id="base_url" value="{{ m.base_url or 'http://127.0.0.1:11434' }}" required>
+      <span class="hint">Ollama: http://127.0.0.1:11434 · vLLM: http://127.0.0.1:8000/v1 · LM Studio: http://127.0.0.1:1234/v1</span></label>
+    <label>API key <span class="muted">(only if your server needs one)</span>
+      <input name="api_key" type="password" autocomplete="new-password" placeholder="{{ 'Saved. Leave blank to keep it.' if m.has_api_key or m.api_key_enc else '' }}"></label>
+    {% if mid and m.api_key_enc %}<label class="check"><input type="checkbox" name="clear_api_key" value="1"> Remove the saved API key</label>{% endif %}
+    <div class="inline">
+      <label class="grow">Model<input name="model" id="model" list="model-list" value="{{ m.model or '' }}" placeholder="qwen2.5-coder:7b" required>
+        <datalist id="model-list"></datalist></label>
+      <button type="button" class="btn" id="fetch-models">List models</button>
+    </div>
+    <div class="grid2">
+      <label>Temperature<input name="temperature" type="number" step="0.1" min="0" max="2" value="{{ m.temperature if m.temperature is not none else 0 }}"></label>
+      <label>Answer timeout (seconds)<input name="timeout_seconds" type="number" min="10" max="1800" value="{{ m.timeout_seconds or 180 }}"></label>
+    </div>
+    <label class="check"><input type="checkbox" name="disable_thinking" value="1" {{ 'checked' if m.get('disable_thinking', 1) in (1, '1', True) }}> Skip "thinking" mode (faster for Qwen3)</label>
+    <label class="check"><input type="checkbox" name="is_default" value="1" {{ 'checked' if m.is_default }}> Use as the default model</label>
+    <div class="result" id="test-result" hidden></div>
+    <div class="actions">
+      <button type="button" class="btn" id="test-model">Test model</button>
+      <button class="btn primary" name="action" value="save">Save</button>
+      {% if mid %}<button class="btn danger" name="action" value="delete" data-confirm="Remove this model?">Remove</button>{% endif %}
+    </div>
+  </form>
+</main>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='portal.js') }}"></script>{% endblock %}

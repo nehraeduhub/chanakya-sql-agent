@@ -1,0 +1,4 @@
+{% extends "base.html" %}{% block title %}Error{% endblock %}
+{% block body %}
+<main class="page"><div class="card"><h2>{{ e.code }}</h2><p>{{ e.description }}</p><p><a href="/">Back to chat</a></p></div></main>
+{% endblock %}

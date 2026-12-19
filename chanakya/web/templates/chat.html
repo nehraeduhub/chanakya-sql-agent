@@ -1,0 +1,28 @@
+{% extends "base.html" %}{% block title %}Chat{% endblock %}
+{% block bodyclass %}chat{% endblock %}
+{% block body %}
+<main id="chat">
+  <div id="log" aria-live="polite">
+    <div class="welcome">
+      <div><span class="star">✻</span> Welcome to <b>Chanakya</b>, your offline SQL agent.</div>
+      <div class="muted">Ask a question about your data in plain English or Hindi. I write a read-only query, run it and show the result.</div>
+      <div class="muted">Type <b>/</b> for commands · <b>/help</b> for tips · <b>Esc</b> stops a running question</div>
+      <div class="cwd" id="cwd"></div>
+    </div>
+  </div>
+  <div id="composer">
+    <div id="spinner" hidden><span class="spin-star">✻</span> <span id="spin-word">Thinking…</span> <span class="muted">(<span id="spin-time">0s</span> · esc to interrupt)</span></div>
+    <div id="suggest" hidden></div>
+    <div class="inputbox"><span class="prompt">&gt;</span><textarea id="q" rows="1" autocomplete="off" spellcheck="false" placeholder='Try "how many leave applications are pending?"'></textarea></div>
+    <div class="statusline">
+      <span class="muted">⏎ send · ⇧⏎ new line · ↑ previous</span>
+      <span class="pickers">
+        <label>db <select id="db"></select></label>
+        <label>model <select id="model"></select></label>
+      </span>
+    </div>
+  </div>
+</main>
+<script type="application/json" id="boot">{{ boot|tojson }}</script>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='chat.js') }}"></script>{% endblock %}

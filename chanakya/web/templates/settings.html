@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% block title %}Safety settings{% endblock %}
+{% block body %}
+<main class="page narrow">
+  <h1>Safety and limits</h1>
+  <p class="muted">These apply to every question. Every query is checked to be a single read-only SELECT before it runs, and every run is rolled back.</p>
+  <form method="post" class="card form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="grid2">
+      <label>Most rows returned<input name="max_rows" type="number" min="1" max="100000" value="{{ s.max_rows }}"></label>
+      <label>Query time limit (seconds)<input name="query_timeout_seconds" type="number" min="1" value="{{ s.query_timeout_seconds }}"></label>
+      <label>Retries when a query fails<input name="max_retries" type="number" min="0" max="3" value="{{ s.max_retries }}"></label>
+      <label>Follow-up memory (earlier questions sent)<input name="history_turns" type="number" min="0" max="10" value="{{ s.history_turns }}"></label>
+      <label>Schema size sent to the model (characters)<input name="max_schema_chars" type="number" min="1000" value="{{ s.max_schema_chars }}"></label>
+      <label>Most tables sent to the model<input name="max_tables_in_prompt" type="number" min="1" value="{{ s.max_tables_in_prompt }}"></label>
+    </div>
+    <label class="check"><input type="checkbox" name="add_row_limit_to_sql" value="1" {{ 'checked' if s.add_row_limit_to_sql == '1' }}> Add the row limit to the SQL itself (less load on the database)</label>
+    <label class="check"><input type="checkbox" name="allow_cross_database" value="1" {{ 'checked' if s.allow_cross_database == '1' }}> Allow queries that name another database on the same server</label>
+    <label class="check"><input type="checkbox" name="summarize_results" value="1" {{ 'checked' if s.summarize_results == '1' }}> Write a one-line answer under each result</label>
+    <p class="hint">With this on, the first rows of each result are sent to your local model to write the answer. They stay on this server. With it off, the model only ever sees table and column names.</p>
+    <label>Rows used for that answer<input name="summarize_max_rows" type="number" min="1" max="200" value="{{ s.summarize_max_rows }}"></label>
+    <div class="actions"><button class="btn primary">Save</button></div>
+  </form>
+</main>
+{% endblock %}

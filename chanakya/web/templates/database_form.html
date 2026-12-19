@@ -1,0 +1,51 @@
+{% extends "base.html" %}{% block title %}{{ 'Edit' if did else 'Add' }} database{% endblock %}
+{% block body %}
+<main class="page narrow">
+  <p><a href="{{ url_for('portal_databases') }}">‹ Databases</a></p>
+  <h1>{{ 'Edit database' if did else 'Add a database' }}</h1>
+  <form method="post" class="card form" id="db-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="id" value="{{ did or '' }}">
+    <h3>Connection</h3>
+    <label>Name<input name="name" value="{{ d.name or '' }}" placeholder="HR database" required></label>
+    <label>Database type
+      <select name="db_type" id="db_type">
+        {% for key, t in DB_TYPES.items() %}<option value="{{ key }}" data-port="{{ t[2] }}" {{ 'selected' if (d.db_type or 'postgresql') == key }}>{{ t[0] }}</option>{% endfor %}
+      </select></label>
+    <div class="grid2 net">
+      <label>Server address (host or IP)<input name="host" value="{{ d.host or '' }}" placeholder="10.0.0.25"></label>
+      <label>Port<input name="port" id="port" type="number" value="{{ d.port or '' }}"></label>
+    </div>
+    <label><span id="dbname-label">Database name</span><input name="database" value="{{ d.database or '' }}"></label>
+    <div class="grid2 net">
+      <label>Username<input name="username" value="{{ d.username or '' }}" autocomplete="off" placeholder="ai_readonly"></label>
+      <label>Password<input name="password" type="password" autocomplete="new-password" placeholder="{{ 'Saved. Leave blank to keep it.' if d.password_enc else '' }}"></label>
+    </div>
+    {% if did and d.password_enc %}<label class="check"><input type="checkbox" name="clear_password" value="1"> Remove the saved password</label>{% endif %}
+    <details {{ 'open' if options_text }}><summary>Extra connection options</summary>
+      <label>One per line, as name=value<textarea name="options" rows="3" placeholder="TrustServerCertificate=yes&#10;sslmode=require">{{ options_text }}</textarea></label>
+    </details>
+
+    <h3>What the agent may see</h3>
+    <label>Schemas <span class="muted">(blank = the login's default)</span><input name="schemas" value="{{ d.schemas or '' }}" placeholder="dbo, hr"></label>
+    <label>Only these tables <span class="muted">(blank = all; * wildcards work)</span><input name="include_tables" value="{{ d.include_tables or '' }}" placeholder="hr_tb_*, vw_*"></label>
+    <label>Hide these tables<input name="exclude_tables" value="{{ d.exclude_tables or '' }}" placeholder="*_log, tmp_*"></label>
+    <label>Block these tables <span class="muted">(hidden and refused even if asked)</span><input name="blocked_tables" value="{{ d.blocked_tables or '' }}" placeholder="users, passwords"></label>
+
+    <h3>Teach the agent</h3>
+    <label>Notes about the data <span class="muted">(what codes and columns mean)</span>
+      <textarea name="notes" rows="5" placeholder="status: S = serving, R = retired&#10;leave_applications.status: P = pending, A = approved">{{ d.notes or '' }}</textarea></label>
+    <label>Example questions with correct SQL <span class="muted">({{ n_examples }} saved)</span>
+      <textarea name="examples" rows="8" class="mono" placeholder="Q: How many personnel are in each unit?&#10;SQL: SELECT u.unit_name, COUNT(*) FROM personnel p JOIN units u ON u.unit_id = p.unit_id GROUP BY u.unit_name&#10;&#10;Q: ...&#10;SQL: ...">{{ d.examples or '' }}</textarea></label>
+    <label class="check"><input type="checkbox" name="is_default" value="1" {{ 'checked' if d.is_default }}> Use as the default database</label>
+
+    <div class="result" id="test-result" hidden></div>
+    <div class="actions">
+      <button type="button" class="btn" id="test-db">Test connection</button>
+      <button class="btn primary" name="action" value="save">Save</button>
+      {% if did %}<button class="btn danger" name="action" value="delete" data-confirm="Remove this database from Chanakya? (The database itself is not touched.)">Remove</button>{% endif %}
+    </div>
+  </form>
+</main>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='portal.js') }}"></script>{% endblock %}

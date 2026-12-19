@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block title %}Set up{% endblock %}
+{% block bodyclass %}portal center{% endblock %}
+{% block body %}
+<div class="card login">
+  <div class="logo"><span class="star">✻</span> Chanakya</div>
+  <p>No admin account exists yet. On the server, run:</p>
+  <pre>sudo chanakya-admin create-user admin --role admin</pre>
+  <p class="muted">Then reload this page.</p>
+</div>
+{% endblock %}

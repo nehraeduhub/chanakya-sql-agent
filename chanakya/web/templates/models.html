@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% block title %}Models{% endblock %}
+{% block body %}
+<main class="page">
+  <div class="head"><h1>Models</h1><a class="btn primary" href="{{ url_for('portal_model_form') }}">+ Add model</a></div>
+  <p class="muted">The local AI that writes the SQL. Add your Ollama or other model server by its URL.</p>
+  {% if not models %}<div class="card empty">No model yet. Click <b>Add model</b> and enter your Qwen server's URL, for example <code>http://127.0.0.1:11434</code> for Ollama.</div>{% endif %}
+  <div class="list">
+  {% for m in models %}
+    <a class="card row" href="{{ url_for('portal_model_form', mid=m.id) }}">
+      <div><b>{{ m.name }}</b>{% if m.is_default %} <span class="tag">default</span>{% endif %}
+        <div class="muted small">{{ 'Ollama' if m.provider == 'ollama' else 'OpenAI-compatible' }} · {{ m.base_url }} · <code>{{ m.model }}</code>{% if m.has_api_key %} · API key saved{% endif %}</div></div>
+      <span class="chev">›</span>
+    </a>
+  {% endfor %}
+  </div>
+</main>
+{% endblock %}

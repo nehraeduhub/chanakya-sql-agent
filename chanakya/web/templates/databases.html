@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% block title %}Databases{% endblock %}
+{% block body %}
+<main class="page">
+  <div class="head"><h1>Databases</h1><a class="btn primary" href="{{ url_for('portal_database_form') }}">+ Add database</a></div>
+  <p class="muted">Use a login that can only read. Passwords are stored encrypted on this server.</p>
+  {% if not dbs %}<div class="card empty">No database yet. Click <b>Add database</b>.</div>{% endif %}
+  <div class="list">
+  {% for d in dbs %}
+    <a class="card row" href="{{ url_for('portal_database_form', did=d.id) }}">
+      <div><b>{{ d.name }}</b>{% if d.is_default %} <span class="tag">default</span>{% endif %}
+        <div class="muted small">{{ DB_TYPES[d.db_type][0] }} · {% if d.db_type == 'sqlite' %}{{ d.database }}{% else %}{{ d.username }}@{{ d.host }}{% if d.port %}:{{ d.port }}{% endif %}/{{ d.database }}{% endif %}</div></div>
+      <span class="chev">›</span>
+    </a>
+  {% endfor %}
+  </div>
+</main>
+{% endblock %}

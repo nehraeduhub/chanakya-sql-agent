@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Chanakya{% endblock %} · Chanakya SQL Agent</title>
+<link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}">
+{% if user %}<meta name="csrf-token" content="{{ csrf_token() }}">{% endif %}
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="{% block bodyclass %}portal{% endblock %}">
+{% if user %}
+<header class="topbar">
+  <a class="brand" href="/"><span class="star">✻</span> Chanakya</a>
+  <nav>
+    <a href="/" class="{{ 'on' if request.path == '/' }}">Chat</a>
+    {% if user.role == 'admin' %}
+    <a href="{{ url_for('portal_models') }}" class="{{ 'on' if '/portal/models' in request.path }}">Models</a>
+    <a href="{{ url_for('portal_databases') }}" class="{{ 'on' if '/portal/databases' in request.path }}">Databases</a>
+    <a href="{{ url_for('portal_settings') }}" class="{{ 'on' if '/portal/settings' in request.path }}">Safety</a>
+    <a href="{{ url_for('portal_users') }}" class="{{ 'on' if '/portal/users' in request.path }}">Users</a>
+    <a href="{{ url_for('portal_audit') }}" class="{{ 'on' if '/portal/audit' in request.path }}">Audit log</a>
+    {% endif %}
+  </nav>
+  <form method="post" action="{{ url_for('logout') }}" class="who">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <span>{{ user.username }}</span><button class="link">Sign out</button>
+  </form>
+</header>
+{% endif %}
+{% with msgs = get_flashed_messages(with_categories=true) %}
+{% if msgs %}<div class="flashes">{% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}</div>{% endif %}
+{% endwith %}
+{% block body %}{% endblock %}
+{% block scripts %}{% endblock %}
+</body>
+</html>

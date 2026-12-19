@@ -1,0 +1,32 @@
+{% extends "base.html" %}{% block title %}Users{% endblock %}
+{% block body %}
+<main class="page narrow">
+  <h1>Users</h1>
+  <p class="muted">Admins manage models, databases and settings. Users can only chat.</p>
+  <table class="grid card">
+    <tr><th>Username</th><th>Role</th><th>Last sign-in</th><th></th></tr>
+    {% for u in users %}
+    <tr><td>{{ u.username }}</td><td>{{ u.role }}</td><td class="ts" data-ts="{{ u.last_login or '' }}"></td>
+      <td>{% if u.id != user.id %}<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="id" value="{{ u.id }}"><button class="link danger" name="action" value="delete" data-confirm="Remove {{ u.username }}?">Remove</button></form>{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+  <div class="grid2">
+  <form method="post" class="card form">
+    <h3>Add a user</h3>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Username<input name="username" required></label>
+    <label>Password (8+ characters)<input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
+    <label>Role<select name="role"><option value="user">User (chat only)</option><option value="admin">Admin</option></select></label>
+    <button class="btn primary" name="action" value="add">Add user</button>
+  </form>
+  <form method="post" class="card form">
+    <h3>Change a password</h3>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Username<select name="username">{% for u in users %}<option>{{ u.username }}</option>{% endfor %}</select></label>
+    <label>New password<input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
+    <button class="btn" name="action" value="password">Change password</button>
+  </form>
+  </div>
+</main>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='portal.js') }}"></script>{% endblock %}

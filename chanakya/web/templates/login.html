@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block title %}Sign in{% endblock %}
+{% block bodyclass %}portal center{% endblock %}
+{% block body %}
+<form method="post" class="card login">
+  <div class="logo"><span class="star">✻</span> Chanakya</div>
+  <p class="muted">Offline SQL agent. Sign in to continue.</p>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>Username<input name="username" autocomplete="username" required autofocus></label>
+  <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+  {% if error %}<div class="flash error">{{ error }}</div>{% endif %}
+  <button class="primary">Sign in</button>
+  <p class="muted small">v{{ version }}</p>
+</form>
+{% endblock %}

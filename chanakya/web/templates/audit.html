@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% block title %}Audit log{% endblock %}
+{% block body %}
+<main class="page">
+  <h1>Audit log</h1>
+  <p class="muted">Every question and query, newest first (last 300). The full log is also written to <code>audit.jsonl</code> in the data folder, for your SIEM.</p>
+  <div class="card scroll">
+  <table class="grid audit">
+    <tr><th>Time</th><th>User</th><th>Database</th><th>Question</th><th>SQL</th><th>Result</th></tr>
+    {% for e in entries %}
+    <tr class="st-{{ e.status }}"><td class="ts" data-ts="{{ e.ts }}"></td><td>{{ e.username }}<div class="muted small">{{ e.source }}</div></td>
+      <td>{{ e.db_name }}</td><td>{{ e.question }}</td><td><code class="sqlcell">{{ e.sql }}</code></td>
+      <td><b>{{ e.status }}</b>{% if e.rows is not none %} · {{ e.rows }} rows{% endif %} · {{ e.duration_ms }} ms{% if e.error %}<div class="muted small">{{ e.error }}</div>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="6" class="muted">Nothing yet.</td></tr>{% endfor %}
+  </table></div>
+</main>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='portal.js') }}"></script>{% endblock %}
