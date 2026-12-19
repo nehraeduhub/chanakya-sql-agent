@@ -7,6 +7,8 @@ import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+EXTRA_RULES: list = []   # tests can add (words, sql, fixed) rules here; checked first
+
 RULES = [
     # (words that must all be in the question, sql to return, sql to return after an error)
     (("how many", "unit"), "SELECT u.unit_name, COUNT(*) AS personnel FROM personnel p "
@@ -33,7 +35,7 @@ def answer(messages: list[dict]) -> str:
         return "There are 5 units in the result."
     q = first_q or last_user
     retrying = last_user.startswith(("that query", "the database returned"))
-    for words, sql, fixed in RULES:
+    for words, sql, fixed in EXTRA_RULES + RULES:
         if all(w in q for w in words):
             if sql.startswith("CANNOT_ANSWER"):
                 return sql

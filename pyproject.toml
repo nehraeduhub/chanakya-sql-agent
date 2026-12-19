@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "chanakya-sql-agent"
-version = "1.0.0"
+version = "1.1.0"
 description = "Offline chat-to-SQL agent for a local LLM (Ollama / OpenAI-compatible), with a web portal"
 readme = "README.md"
 requires-python = ">=3.10"

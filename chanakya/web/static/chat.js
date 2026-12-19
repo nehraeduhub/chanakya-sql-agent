@@ -77,6 +77,52 @@
     return wrap;
   }
 
+  // Bar chart for "label, number" results (2 to 40 rows)
+  function chart(columns, rows) {
+    if (columns.length !== 2 || rows.length < 2 || rows.length > 40) return null;
+    if (!rows.every((r) => typeof r[1] === "number" && r[1] >= 0)) return null;
+    const max = Math.max(...rows.map((r) => r[1])) || 1;
+    const box = el("div", "chart");
+    rows.forEach((r) => {
+      const row = el("div", "bar-row");
+      row.appendChild(el("span", "bar-label", r[0] === null ? "NULL" : String(r[0])));
+      const track = el("span", "bar-track");
+      const bar = el("span", "bar");
+      bar.style.width = Math.max(0.5, (100 * r[1]) / max) + "%";
+      track.appendChild(bar);
+      row.appendChild(track);
+      row.appendChild(el("span", "bar-val", r[1].toLocaleString("en-IN")));
+      box.appendChild(row);
+    });
+    return box;
+  }
+
+  async function exportAll(sql, dbId, question, btn) {
+    btn.disabled = true;
+    btn.textContent = "Exporting…";
+    try {
+      const r = await fetch("/api/export", {
+        method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+        body: JSON.stringify({ sql, db_id: dbId }),
+      });
+      if (!r.ok) {
+        const j = await r.json().catch(() => ({}));
+        btn.textContent = j.error || "Export failed";
+        return;
+      }
+      const blob = await r.blob();
+      const a = el("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = csvName(question).replace(".csv", "-all.csv");
+      document.body.appendChild(a); a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+      btn.textContent = "Exported (" + Math.round(blob.size / 1024).toLocaleString("en-IN") + " KB)";
+    } catch (e) {
+      btn.textContent = "Export failed: " + e.message;
+      btn.disabled = false;
+    }
+  }
+
   function toCSV(columns, rows) {
     const esc = (v) => {
       if (v === null || v === undefined) return "";
@@ -142,7 +188,7 @@
   async function stream(url, payload, question) {
     const out = block("turn");
     const steps = {};
-    let sqlNow = "", resultShown = false;
+    let sqlNow = "", resultShown = false, noteLine = null;
     aborter = new AbortController();
     startSpin(question ? "Thinking…" : "Running…");
     try {
@@ -212,21 +258,28 @@
           resultShown = true;
           const head = line(out, "⏺", "Result", "ok");
           head.classList.add("result-head");
+          const ch = chart(ev.columns, ev.rows);
+          if (ch) out.appendChild(ch);
           if (ev.columns.length) out.appendChild(table(ev.columns, ev.rows));
-          let note = ev.row_count + (ev.row_count === 1 ? " row" : " rows") + " · " + ev.duration_ms + " ms";
+          let note = ev.row_count.toLocaleString("en-IN") + (ev.row_count === 1 ? " row" : " rows") + " · " + ev.duration_ms + " ms";
           if (ev.truncated) note += " · stopped at the " + ev.max_rows + "-row limit";
           if (ev.rows.length > 1000) note += " · showing the first 1000 here, CSV has all";
-          sub(out, note, ev.truncated ? "warn" : "");
-          last = { question: question || "", sql: sqlNow, columns: ev.columns, rows: ev.rows };
+          noteLine = sub(out, note, ev.truncated ? "warn" : "");
+          last = { question: question || "", sql: sqlNow, columns: ev.columns, rows: ev.rows, export_sql: ev.export_sql, db: dbSel.value };
           const acts = el("div", "acts");
           const snap = last;
           acts.appendChild(button("Copy SQL", async (e) => { e.target.textContent = (await copy(snap.sql)) ? "Copied" : "Copy failed"; }));
-          if (ev.columns.length) acts.appendChild(button("Download CSV", () => download(csvName(snap.question), toCSV(snap.columns, snap.rows))));
+          if (ev.columns.length) acts.appendChild(button(ev.truncated ? "CSV (shown rows)" : "Download CSV", () => download(csvName(snap.question), toCSV(snap.columns, snap.rows))));
+          if (ev.truncated && boot.can_export && snap.export_sql) acts.appendChild(button("Export all rows", (e) => exportAll(snap.export_sql, snap.db, snap.question, e.target)));
           if (boot.is_admin && snap.question) acts.appendChild(button("Save as example", (e) => saveExample(snap, e.target)));
           out.appendChild(acts);
           scroll();
           break;
         }
+        case "total":
+          if (noteLine) noteLine.querySelector(".txt").textContent += " · " + ev.count.toLocaleString("en-IN") + " rows match in total";
+          if (last) last.total = ev.count;
+          break;
         case "answer":
           line(out, "⏺", ev.text, "answer");
           break;
@@ -286,6 +339,7 @@
     ["/run", "Run your own SELECT:  /run SELECT ..."],
     ["/sql", "Show the last SQL again"],
     ["/csv", "Download the last result as CSV"],
+    ["/export", "Export every row of the last result as CSV"],
     ["/save", "Save the last question and SQL as an example (admin)"],
     ["/db", "Switch database:  /db <name>"],
     ["/model", "Switch model:  /model <name>"],
@@ -337,6 +391,12 @@
         if (!last || !last.columns.length) { line(b, "⏺", "No result to download yet.", "dim"); break; }
         download(csvName(last.question), toCSV(last.columns, last.rows));
         line(b, "⏺", "Downloaded " + last.rows.length + " rows as CSV.", "ok");
+        break;
+      case "/export":
+        if (!last || !last.export_sql) { line(b, "⏺", "Ask a question first.", "dim"); break; }
+        if (!boot.can_export) { line(b, "⏺", "Only an admin can export full results.", "warn"); break; }
+        { const btn = el("span"); line(b, "⏺", "Exporting every row (up to " + boot.export_max_rows.toLocaleString("en-IN") + ")…", "running");
+          await exportAll(last.export_sql, last.db, last.question, btn); line(b, "⏺", btn.textContent, "ok"); }
         break;
       case "/save":
         if (!boot.is_admin) { line(b, "⏺", "Only an admin can save examples.", "warn"); break; }

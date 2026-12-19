@@ -146,6 +146,51 @@ class Executor:
         rows = [[_jsonable(v) for v in r] for r in raw[:max_rows]]
         return QueryResult(columns, rows, truncated, int((time.monotonic() - start) * 1000))
 
+    def stream(self, s: DBSettings, sql: str, max_rows: int, timeout_seconds: int, batch: int = 5000):
+        """Yield the column names, then lists of rows, for a large export. Read-only, rolled back."""
+        eng = self.engine(s, timeout_seconds)
+        dialect = dialect_of(s)
+        conn = eng.raw_connection()
+        try:
+            dbapi = conn.dbapi_connection
+            setup = dbapi.cursor()
+            _prepare_readonly(dialect, s.db_type, dbapi, setup, timeout_seconds)
+            if dialect == "postgresql":
+                cur = dbapi.cursor(name="chanakya_export")   # server-side cursor: rows arrive in batches
+                cur.itersize = batch
+            elif dialect == "mysql":
+                import pymysql.cursors
+                cur = dbapi.cursor(pymysql.cursors.SSCursor)
+            else:
+                cur = setup
+            try:
+                cur.execute(sql)
+                rows = cur.fetchmany(min(batch, max_rows))   # a server-side cursor knows its columns only now
+                yield [d[0] for d in (cur.description or [])]
+                sent = 0
+                while rows:
+                    sent += len(rows)
+                    yield [[_jsonable(v) for v in r] for r in rows]
+                    if sent >= max_rows:
+                        break
+                    rows = cur.fetchmany(min(batch, max_rows - sent))
+            except Exception as e:  # noqa: BLE001
+                msg = str(e).strip().splitlines()[0] if str(e).strip() else type(e).__name__
+                raise ExecutionError(msg) from e
+            finally:
+                for c in {id(cur): cur, id(setup): setup}.values():
+                    try:
+                        c.close()
+                    except Exception:  # noqa: BLE001
+                        pass
+                _cleanup(dialect, dbapi)
+        finally:
+            try:
+                conn.rollback()
+            except Exception:  # noqa: BLE001
+                pass
+            conn.close()
+
     def test_connection(self, s: DBSettings) -> str:
         eng = self.engine(s)
         with eng.connect() as c:

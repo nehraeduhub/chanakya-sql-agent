@@ -130,6 +130,12 @@ table.result th { position: sticky; top: 0; background: var(--panel2); color: va
 table.result td.num { text-align: right; color: var(--warn); }
 table.result td.null { color: var(--dim); font-style: italic; }
 table.result tbody tr:hover td { background: var(--panel); }
+.chart { margin: 8px 0 6px 20px; display: grid; gap: 3px; max-width: 760px; }
+.bar-row { display: grid; grid-template-columns: minmax(90px, 220px) 1fr auto; gap: 10px; align-items: center; font-size: 12.5px; }
+.bar-label { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-track { background: var(--panel); border-radius: 3px; height: 12px; }
+.bar { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.bar-val { color: var(--warn); text-align: right; min-width: 56px; }
 .acts { display: flex; gap: 8px; margin: 8px 0 0 20px; flex-wrap: wrap; }
 .chip { background: none; border: 1px solid var(--line); color: var(--muted); border-radius: 14px; padding: 3px 11px;
   font: 12.5px var(--mono); cursor: pointer; }

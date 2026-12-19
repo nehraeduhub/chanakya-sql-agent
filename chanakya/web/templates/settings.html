@@ -13,6 +13,14 @@
       <label>Schema size sent to the model (characters)<input name="max_schema_chars" type="number" min="1000" value="{{ s.max_schema_chars }}"></label>
       <label>Most tables sent to the model<input name="max_tables_in_prompt" type="number" min="1" value="{{ s.max_tables_in_prompt }}"></label>
     </div>
+    <label class="check"><input type="checkbox" name="count_total" value="1" {{ 'checked' if s.count_total == '1' }}> When a result hits the row limit, count the total matching rows</label>
+    <h3>Full CSV export</h3>
+    <div class="grid2">
+      <label>Most rows in one export<input name="export_max_rows" type="number" min="1" max="5000000" value="{{ s.export_max_rows }}"></label>
+      <label>Export time limit (seconds)<input name="export_timeout_seconds" type="number" min="5" value="{{ s.export_timeout_seconds }}"></label>
+    </div>
+    <label class="check"><input type="checkbox" name="users_can_export" value="1" {{ 'checked' if s.users_can_export == '1' }}> Chat-only users may also export full results (admins always can)</label>
+    <h3>Other</h3>
     <label class="check"><input type="checkbox" name="add_row_limit_to_sql" value="1" {{ 'checked' if s.add_row_limit_to_sql == '1' }}> Add the row limit to the SQL itself (less load on the database)</label>
     <label class="check"><input type="checkbox" name="allow_cross_database" value="1" {{ 'checked' if s.allow_cross_database == '1' }}> Allow queries that name another database on the same server</label>
     <label class="check"><input type="checkbox" name="summarize_results" value="1" {{ 'checked' if s.summarize_results == '1' }}> Write a one-line answer under each result</label>

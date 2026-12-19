@@ -76,6 +76,7 @@ _SYSTEM_TABLE_PREFIXES = ("pg_", "sqlite_", "sys", "dba_", "all_", "user_", "v$"
 class ValidationResult:
     ok: bool
     sql: str = ""                 # SQL to execute (may have a row limit added)
+    original: str = ""            # the checked SQL without the added row limit
     reason: str = ""
     tables: list[str] = field(default_factory=list)
 
@@ -162,7 +163,21 @@ class QueryValidator:
                 final_sql = root.limit(self.max_rows + 1).sql(dialect=self.dialect)
             except Exception:  # noqa: BLE001 - keep the original if the rewrite fails
                 final_sql = sql
-        return ValidationResult(True, sql=final_sql, tables=sorted(set(tables)))
+        return ValidationResult(True, sql=final_sql, original=sql, tables=sorted(set(tables)))
+
+    def count_sql(self, sql: str) -> str | None:
+        """SELECT COUNT(*) over an already-validated query (ORDER BY removed), or None."""
+        try:
+            root = sqlglot.parse_one(sql, read=self.dialect)
+            while isinstance(root, exp.Subquery):
+                root = root.this
+            root = root.copy()
+            root.set("order", None)
+            if isinstance(root, exp.Select) and (root.args.get("limit") or root.args.get("fetch")):
+                return None  # the query already limits itself; its count is the row count
+            return exp.select("COUNT(*)").from_(root.subquery("chanakya_count")).sql(dialect=self.dialect)
+        except Exception:  # noqa: BLE001
+            return None
 
     def _check_table(self, node: exp.Table, cte_names: set[str]) -> tuple[str, str]:
         """Return (error, table_name). error is "" when the table is fine."""

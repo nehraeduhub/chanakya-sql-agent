@@ -26,6 +26,12 @@ Nothing leaves your server.
   result tables, CSV download, follow-up questions ("now only the North sector"), `/` commands.
 - **Admin portal**: add your model server and databases by URL, username and password, test
   them with one click, choose which tables the agent may see, and teach it with notes and examples.
+- **Built for big databases** (tested on 2 lakh employees in PostgreSQL): learns the codes your
+  columns use (status `S`/`R`, rank `CT`/`HC`...) so filters are right, shows the total number of
+  matching rows when a list hits the row limit, exports every row to CSV (up to 3 lakh by default),
+  and draws a bar chart for count-by-group answers.
+- **Sharp PostgreSQL and SQL Server rules**: `ILIKE`, `date_trunc`, `FILTER` on PostgreSQL;
+  `TOP`, `N'...'` for Hindi text, `DATEDIFF` and the ORDER BY-in-subquery rule on SQL Server.
 - **Safety in layers**: SELECT-only checker, read-only transaction, row limit, time limit,
   blocked tables and functions, audit log of every question, login with roles.
 - **Databases**: PostgreSQL, MySQL, MariaDB, SQL Server, Oracle, SQLite.
@@ -133,7 +139,8 @@ The model only sees table and column names, so it guesses what codes mean. Help 
 | `/refresh` | Re-read the structure after database changes |
 | `/run SELECT ...` | Run your own query (it is still checked) |
 | `/sql` | Show the last SQL |
-| `/csv` | Download the last result as CSV (opens in Excel, Hindi text kept) |
+| `/csv` | Download the shown rows as CSV (opens in Excel, Hindi text kept) |
+| `/export` | Export every row of the last result as CSV (admins; users if allowed in Safety) |
 | `/save` | Save the last question and SQL as an example (admin) |
 | `/db name`, `/model name` | Switch database or model |
 | `/clear` | Clear the screen and follow-up memory |
@@ -144,20 +151,43 @@ Keys: **Enter** sends, **Shift+Enter** new line, **↑/↓** previous questions,
 
 1. The structure (tables, columns, keys, comments) is read once and cached. For big databases only
    the most relevant tables are sent, picked by word overlap with the question and the examples.
-2. The model gets: the rules, the schema, your notes, up to 5 matching examples, and the last few
-   questions with their SQL (for follow-ups). **It never sees row data**, unless an admin turns on
-   *Write a one-line answer* in **Safety**.
+2. The model gets: the rules for your database type, the schema with column comments, the common
+   values of short code columns, your notes, up to 5 matching examples, and the last few questions
+   with their SQL (for follow-ups). **It never sees rows of personal data.** Code values come only
+   from columns with 30 or fewer different values, and columns that look personal (name, phone,
+   Aadhaar, address, date of birth, pay, medical, religion, caste) are never read. You can switch
+   code learning off per database or list more columns to skip. Rows are sent only if an admin turns
+   on *Write a one-line answer* in **Safety**. Everything stays on your server.
 3. The SQL is checked: one statement only; it must be `SELECT`/`WITH`/`UNION`; no `INSERT`, `UPDATE`,
    `DELETE`, DDL, `EXEC`, `INTO`, `COPY`, `FOR UPDATE`, `SET`, `ATTACH`, `PRAGMA`; no dangerous functions
    (`xp_cmdshell`, `pg_read_file`, `load_file`, `sleep`, `OPENROWSET`, `utl_http` and more); no system
    catalogs, linked servers or other databases; only tables the agent was allowed to see.
 4. It runs inside a read-only transaction (PostgreSQL, MySQL, Oracle), with `PRAGMA query_only` and a
    read-only file for SQLite, with a time limit, and is always rolled back.
-5. If the database returns an error, the error goes back to the model for one fix (configurable).
-6. Every question, its SQL, the outcome and who asked is written to the audit log
+5. If the database returns an error, the error goes back to the model to fix (2 tries by default).
+6. If a list stops at the row limit, a `COUNT(*)` of the same query shows how many rows match in
+   total, and **Export all rows** streams the full result as CSV straight from the database.
+7. Every question, its SQL, the outcome and who asked is written to the audit log
    (**Audit log** page and `/var/lib/chanakya/audit.jsonl`, ready for your SIEM).
 
-## 7. Admin tool
+## 7. Large databases (lakhs of rows)
+
+- **Indexes decide speed.** Questions filter and join on columns like `unit_id`, `status`,
+  `home_state` and dates. Index the ones people ask about; the agent cannot fix a slow table.
+- **Give it views.** A view such as `v_employee_summary` that joins the usual tables and leaves out
+  private columns makes answers both faster and more accurate. Allow it with *Only these tables*.
+- **Point it at a reporting copy** (read replica or nightly copy) if the live database is busy.
+- **Write column comments** (`COMMENT ON COLUMN ...` in PostgreSQL, extended properties in SQL Server)
+  or use the Notes box: "status S = serving" is the single biggest accuracy gain.
+- **Code learning**: PostgreSQL reads them from its own statistics (`pg_stats`, kept fresh by
+  autovacuum or `ANALYZE`), so it costs nothing. Other databases sample the first 20,000 rows of each
+  short text column, at most once per structure refresh (`/refresh`).
+- **Limits**: lists stop at 500 rows on screen (Safety page), queries stop after 30 seconds, and a full
+  export stops at 3 lakh rows and 3 minutes. Raise them in **Safety** if you need to.
+- **Model size**: a 7B model handles single-table and simple join questions. For many-table joins, a
+  14B or 32B coder model (Qwen2.5-Coder-14B/32B, XiYanSQL-QwenCoder-32B) is noticeably better.
+
+## 8. Admin tool
 
 ```bash
 sudo chanakya-admin users                       # list portal users
@@ -170,13 +200,13 @@ sudo chanakya-admin ask "how many units are there?" --csv /tmp/units.csv
 
 Logs: `sudo journalctl -u chanakya -f`. Settings file: `/etc/chanakya/chanakya.env`.
 
-## 8. Backups
+## 9. Backups
 
 Back up the whole `/var/lib/chanakya` folder. It holds the users, connections, examples, audit log
 and `secret.key`. **Without `secret.key`, saved database passwords cannot be decrypted**: keep the
 backup as safe as the passwords themselves.
 
-## 9. Server without internet (air-gapped)
+## 10. Server without internet (air-gapped)
 
 On a machine with internet, the **same Ubuntu and Python version** as the server:
 
@@ -189,7 +219,7 @@ pip download -d wheels pip setuptools wheel ".[all]"
 Scan and copy the folder to the server, then install with
 `sudo CHANAKYA_OFFLINE_WHEELS=$PWD/wheels ./install.sh`. The installer then installs only from that folder.
 
-## 10. Troubleshooting
+## 11. Troubleshooting
 
 - **Model test fails with "Cannot reach the model server"**: is Ollama running (`systemctl status ollama`)?
   If Ollama is on another machine, start it with `OLLAMA_HOST=0.0.0.0` and use that machine's IP.
@@ -204,12 +234,16 @@ Scan and copy the folder to the server, then install with
 - **Wrong tables or columns**: add notes and examples (section 4), hide unrelated tables, or try a
   bigger or SQL-tuned model such as XiYanSQL-QwenCoder or Arctic-Text2SQL.
 
-## 11. Development and tests
+## 12. Development and tests
 
 ```bash
 python3 -m venv venv && . venv/bin/activate
 pip install -e ".[all]"
-python -m unittest discover -s tests -t .      # 33 tests, uses a stand-in model server
+python -m unittest discover -s tests -t .      # 36 tests, uses a stand-in model server
+
+# Real PostgreSQL with 2 lakh made-up employees (8 more tests):
+psql -d hrdemo -f sample/make_pg_demo.sql
+CHANAKYA_TEST_PG_URL=postgresql://chanakya_ro:PASS@127.0.0.1:5432/hrdemo python -m unittest tests.test_postgres
 python sample/make_sample_db.py                # made-up HR database: sample/demo.db
 chanakya-admin --data-dir ./data create-user admin --role admin
 chanakya-admin --data-dir ./data serve         # http://127.0.0.1:8085

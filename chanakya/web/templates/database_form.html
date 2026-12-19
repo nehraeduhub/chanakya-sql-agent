@@ -32,6 +32,10 @@
     <label>Hide these tables<input name="exclude_tables" value="{{ d.exclude_tables or '' }}" placeholder="*_log, tmp_*"></label>
     <label>Block these tables <span class="muted">(hidden and refused even if asked)</span><input name="blocked_tables" value="{{ d.blocked_tables or '' }}" placeholder="users, passwords"></label>
 
+    <label class="check"><input type="checkbox" name="profile_values" value="1" {{ 'checked' if d.get('profile_values', 1) in (1, '1', True) }}> Learn the codes used in short columns (for example status S, R, T) so questions filter correctly</label>
+    <p class="hint">Only columns with up to 30 different values are read, from a sample of rows. Columns that look personal (name, phone, Aadhaar, address, salary, medical) are never read. The codes go only to your local model.</p>
+    <label>Never read values from these columns<input name="never_sample" value="{{ d.never_sample or '' }}" placeholder="unit_code, *_remarks"></label>
+
     <h3>Teach the agent</h3>
     <label>Notes about the data <span class="muted">(what codes and columns mean)</span>
       <textarea name="notes" rows="5" placeholder="status: S = serving, R = retired&#10;leave_applications.status: P = pending, A = approved">{{ d.notes or '' }}</textarea></label>

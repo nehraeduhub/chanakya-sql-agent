@@ -20,6 +20,7 @@ class Column:
     nullable: bool = True
     primary_key: bool = False
     comment: str = ""
+    values: list[str] = field(default_factory=list)   # common values of short code columns
 
 
 @dataclass
@@ -41,14 +42,23 @@ class Table:
             bits = [c.name, c.type]
             if c.primary_key:
                 bits.append("PK")
+            notes = []
             if c.comment:
-                bits.append(f"-- {c.comment}")
+                notes.append(c.comment)
+            if c.values:
+                notes.append("values: " + ", ".join(_quote(v) for v in c.values))
+            if notes:
+                bits.append("-- " + "; ".join(notes))
             cols.append("  " + " ".join(bits))
         lines = [f"{self.kind.upper()} {self.full_name}" + (f"  -- {self.comment}" if self.comment else "")]
         lines += cols
         for local, ref_table, ref_cols in self.foreign_keys:
             lines.append(f"  FK ({', '.join(local)}) -> {ref_table}({', '.join(ref_cols)})")
         return "\n".join(lines)
+
+
+def _quote(v: str) -> str:
+    return "'" + str(v).replace("'", "''") + "'"
 
 
 def _match(name: str, patterns: list[str]) -> bool:

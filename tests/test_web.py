@@ -105,6 +105,15 @@ class Portal(unittest.TestCase):
         # schema
         j = c.get("/api/schema").get_json()
         self.assertIn("TABLE personnel", j["text"])
+        # full export (admin), chat-only user refused
+        r = c.post("/api/export", json={"sql": "SELECT irla_no, name FROM personnel"}, headers={"X-CSRF-Token": csrf})
+        self.assertEqual(r.status_code, 200)
+        lines = r.get_data(as_text=True).splitlines()
+        self.assertEqual(lines[0].lstrip("\ufeff"), "irla_no,name")
+        self.assertEqual(len(lines), 201)
+        r = c.post("/api/export", json={"sql": "DELETE FROM personnel"}, headers={"X-CSRF-Token": csrf})
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("export", {e["status"] for e in self.store.audit_entries()})
         # save example
         r = c.post("/api/examples", json={"question": "units?", "sql": "SELECT * FROM units"},
                    headers={"X-CSRF-Token": csrf})
@@ -131,6 +140,7 @@ class Portal(unittest.TestCase):
         c, csrf = self.login("viewer", "viewer-pass-123")
         self.assertEqual(c.get("/portal/databases").status_code, 403)
         self.assertEqual(c.post("/api/examples", json={}, headers={"X-CSRF-Token": csrf}).status_code, 403)
+        self.assertEqual(c.post("/api/export", json={"sql": "SELECT 1"}, headers={"X-CSRF-Token": csrf}).status_code, 403)
 
     def test_06_cannot_add_own_store_as_database(self):
         c, csrf = self.login()

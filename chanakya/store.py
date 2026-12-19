@@ -24,7 +24,7 @@ from .llm import LLMConfig
 DEFAULT_SETTINGS = {
     "max_rows": "500",
     "query_timeout_seconds": "30",
-    "max_retries": "1",
+    "max_retries": "2",
     "add_row_limit_to_sql": "1",
     "summarize_results": "0",
     "summarize_max_rows": "20",
@@ -32,6 +32,10 @@ DEFAULT_SETTINGS = {
     "max_tables_in_prompt": "15",
     "history_turns": "3",
     "allow_cross_database": "0",
+    "count_total": "1",
+    "export_max_rows": "300000",
+    "export_timeout_seconds": "180",
+    "users_can_export": "0",
 }
 
 SCHEMA_SQL = """
@@ -50,7 +54,8 @@ CREATE TABLE IF NOT EXISTS databases (
   port INTEGER DEFAULT 0, database TEXT DEFAULT '', username TEXT DEFAULT '', password_enc TEXT DEFAULT '',
   options_json TEXT DEFAULT '{}', schemas TEXT DEFAULT '', include_tables TEXT DEFAULT '',
   exclude_tables TEXT DEFAULT '', blocked_tables TEXT DEFAULT '', notes TEXT DEFAULT '',
-  examples TEXT DEFAULT '', is_default INTEGER DEFAULT 0, updated_at REAL
+  examples TEXT DEFAULT '', is_default INTEGER DEFAULT 0, updated_at REAL,
+  profile_values INTEGER DEFAULT 1, never_sample TEXT DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS audit (
@@ -91,6 +96,11 @@ class Store:
         self._lock = threading.Lock()
         with self._conn() as c:
             c.executescript(SCHEMA_SQL)
+            cols = {r[1] for r in c.execute("PRAGMA table_info(databases)")}
+            if "profile_values" not in cols:   # upgrade from 1.0
+                c.execute("ALTER TABLE databases ADD COLUMN profile_values INTEGER DEFAULT 1")
+            if "never_sample" not in cols:
+                c.execute("ALTER TABLE databases ADD COLUMN never_sample TEXT DEFAULT ''")
         try:
             os.chmod(self.db_path, 0o600)
         except OSError:
@@ -275,6 +285,7 @@ class Store:
             "schemas": data.get("schemas", ""), "include_tables": data.get("include_tables", ""),
             "exclude_tables": data.get("exclude_tables", ""), "blocked_tables": data.get("blocked_tables", ""),
             "notes": data.get("notes", ""), "examples": data.get("examples", ""), "updated_at": time.time(),
+            "profile_values": 1 if data.get("profile_values") else 0, "never_sample": data.get("never_sample", ""),
         }
         if fields["db_type"] not in DB_TYPES:
             raise ValueError("Unknown database type.")
@@ -321,7 +332,8 @@ class Store:
 
     @staticmethod
     def db_lists(row: dict) -> dict:
-        return {k: _split(row.get(k, "")) for k in ("schemas", "include_tables", "exclude_tables", "blocked_tables")}
+        return {k: _split(row.get(k, "")) for k in ("schemas", "include_tables", "exclude_tables", "blocked_tables",
+                                                   "never_sample")}
 
     # ---------------------------------------------------------------- audit
     def audit(self, **entry):

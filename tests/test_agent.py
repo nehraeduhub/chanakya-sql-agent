@@ -73,12 +73,20 @@ class AgentFlow(unittest.TestCase):
         self.assertTrue(r.answer)
         self.assertIn("answer", [e["type"] for e in ev])
 
-    def test_model_never_sees_rows_without_summary(self):
+    def test_model_never_sees_personal_data(self):
         fake_llm.Handler.calls.clear()
         self.ask("How many personnel in each unit?")
         sent = str(fake_llm.Handler.calls)
-        self.assertIn("personnel", sent)          # schema is sent
-        self.assertNotIn("Alpha Battalion", sent)  # data is not
+        self.assertIn("personnel", sent)            # schema is sent
+        self.assertIn("'S', ", sent)                 # short code values are sent
+        for private in ("Sharma", "Yadav", "10001", "2003-"):   # names, ids, dates are not
+            self.assertNotIn(private, sent)
+
+    def test_with_code_learning_off_no_values_are_sent(self):
+        db = DatabaseProfile("Demo", DBSettings("sqlite", database=self.db_path, key="nocodes"), profile_values=False)
+        fake_llm.Handler.calls.clear()
+        self.agent.ask("How many personnel in each unit?", db, LLMConfig(base_url=self.url), AgentOptions())
+        self.assertNotIn("Alpha Battalion", str(fake_llm.Handler.calls))
 
     def test_unreachable_model(self):
         r = self.agent.ask("x", self.db, LLMConfig(base_url="http://127.0.0.1:9", timeout_seconds=3), AgentOptions())
@@ -110,3 +118,34 @@ class AgentFlow(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LearnedCodes(unittest.TestCase):
+    def test_sqlite_sampling_and_privacy(self):
+        from chanakya.values import is_sensitive
+        with tmpdir() as t:
+            db = DatabaseProfile("Demo", DBSettings("sqlite", database=make_demo_db(t), key="codes"))
+            cat = Agent().catalog(db)
+            cols = {c.name: c for c in cat.get("personnel").columns}
+            self.assertEqual(set(cols["status"].values), {"S", "R", "T"})
+            self.assertEqual(cols["name"].values, [])
+            units = {c.name: c for c in cat.get("units").columns}
+            self.assertIn("IT Wing", units["unit_name"].values)
+            db_off = DatabaseProfile("Demo", DBSettings("sqlite", database=db.settings.database, key="off"),
+                                     profile_values=False)
+            self.assertNotIn("values:", Agent().catalog(db_off).to_text())
+        for col in ("full_name", "FatherName", "mobile_no", "aadhaar_no", "emp_address", "dob", "basic_pay"):
+            self.assertTrue(is_sensitive(col), col)
+        for col in ("unit_name", "status", "rank_code", "frontier_name", "leave_type", "gender"):
+            self.assertFalse(is_sensitive(col), col)
+        self.assertTrue(is_sensitive("unit_code", ["unit_code"]))
+
+
+class CountQuery(unittest.TestCase):
+    def test_count_sql_drops_order_by(self):
+        from chanakya.validator import QueryValidator
+        v = QueryValidator("tsql", known_tables={"personnel"})
+        c = v.count_sql("SELECT name FROM personnel ORDER BY name")
+        self.assertNotIn("ORDER", c.upper())
+        self.assertIn("COUNT", c.upper())
+        self.assertIsNone(v.count_sql("SELECT TOP 5 name FROM personnel"))

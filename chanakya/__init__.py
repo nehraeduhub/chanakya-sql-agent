@@ -4,4 +4,4 @@ Everything runs on your own server. The model sees only the database structure
 (tables and columns) unless you switch on result summaries.
 """
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"

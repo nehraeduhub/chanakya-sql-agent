@@ -85,13 +85,14 @@ def create_app(data_dir: str | os.PathLike | None = None) -> Flask:
             max_retries=int(s["max_retries"]), add_row_limit=s["add_row_limit_to_sql"] == "1",
             summarize_results=s["summarize_results"] == "1", summarize_max_rows=int(s["summarize_max_rows"]),
             max_schema_chars=int(s["max_schema_chars"]), max_tables_in_prompt=int(s["max_tables_in_prompt"]),
-            allow_cross_database=s["allow_cross_database"] == "1",
+            allow_cross_database=s["allow_cross_database"] == "1", count_total=s["count_total"] == "1",
         )
 
     def profile(row: dict) -> DatabaseProfile:
         lists = store.db_lists(row)
         return DatabaseProfile(name=row["name"], settings=store.db_settings(row), notes=row.get("notes") or "",
-                               examples=row.get("examples") or "", **lists)
+                               examples=row.get("examples") or "",
+                               profile_values=bool(row.get("profile_values", 1)), **lists)
 
     def client_ip() -> str:
         return request.remote_addr or "?"
@@ -155,6 +156,8 @@ def create_app(data_dir: str | os.PathLike | None = None) -> Flask:
         return render_template("chat.html", boot=({
             "dbs": dbs, "models": models, "is_admin": current_user()["role"] == "admin",
             "username": current_user()["username"], "max_rows": store.setting_int("max_rows"),
+            "can_export": current_user()["role"] == "admin" or store.settings()["users_can_export"] == "1",
+            "export_max_rows": store.setting_int("export_max_rows"),
             "history_turns": store.setting_int("history_turns")}))
 
     def _pick(db_id, model_id):
@@ -244,6 +247,61 @@ def create_app(data_dir: str | os.PathLike | None = None) -> Flask:
                         error=res.error, attempts=1)
 
         return _stream(work)
+
+    @app.post("/api/export")
+    @login_required
+    def api_export():
+        user = current_user()
+        st = store.settings()
+        if user["role"] != "admin" and st["users_can_export"] != "1":
+            return jsonify({"error": "Only an admin can export full results."}), 403
+        body = request.get_json(silent=True) or {}
+        sql = str(body.get("sql", "")).strip()[:20000]
+        db_row, _ = _pick(body.get("db_id"), None)
+        if not db_row or not sql:
+            return jsonify({"error": "Nothing to export."}), 400
+        try:
+            prof = profile(db_row)
+            cat = agent.catalog(prof)
+        except Exception as e:  # noqa: BLE001
+            return jsonify({"error": f"Cannot read the structure: {str(e).splitlines()[0][:300]}"}), 400
+        opts = options()
+        opts.add_row_limit = False
+        check = agent.validator(prof, opts, cat).validate(sql)
+        if not check.ok:
+            return jsonify({"error": check.reason}), 400
+        cap, timeout = int(st["export_max_rows"]), int(st["export_timeout_seconds"])
+        username, ip, t0 = user["username"], client_ip(), time.monotonic()
+
+        def gen():
+            import csv
+            import io
+            buf = io.StringIO()
+            w = csv.writer(buf)
+            n, status, err = 0, "export", ""
+            buf.write("\ufeff")
+            try:
+                it = agent.executor.stream(prof.settings, check.sql, cap, timeout)
+                w.writerow(next(it))
+                for batch in it:
+                    for r in batch:
+                        w.writerow(["'" + v if isinstance(v, str) and v and v[0] in "=+-@\t\r" else v for v in r])
+                    n += len(batch)
+                    yield buf.getvalue()
+                    buf.seek(0)
+                    buf.truncate(0)
+                yield buf.getvalue()
+            except Exception as e:  # noqa: BLE001
+                status, err = "export_error", str(e)[:300]
+                yield f"\r\n# Export stopped: {err}\r\n"
+            finally:
+                store.audit(username=username, source=f"web {ip} (CSV export)", db_name=db_row["name"],
+                            model_name="", question="(full export)", sql=check.sql, status=status, rows=n,
+                            duration_ms=int((time.monotonic() - t0) * 1000), error=err, attempts=1)
+
+        return Response(stream_with_context(gen()), mimetype="text/csv",
+                        headers={"Content-Disposition": 'attachment; filename="chanakya-export.csv"',
+                                 "Cache-Control": "no-store", "X-Export-Limit": str(cap)})
 
     @app.get("/api/schema")
     @login_required
@@ -404,7 +462,7 @@ def create_app(data_dir: str | os.PathLike | None = None) -> Flask:
             from ..schema import SchemaCatalog
             lists = {k: [v.strip() for v in form.get(k, "").replace("\n", ",").split(",") if v.strip()]
                      for k in ("schemas", "include_tables", "exclude_tables", "blocked_tables")}
-            cat = SchemaCatalog.from_engine(ex.engine(s), schemas=lists["schemas"] or None,
+            cat = SchemaCatalog.from_engine(ex.engine(s), schemas=lists["schemas"] or None,  # structure only
                                             include=lists["include_tables"] or None,
                                             exclude=lists["exclude_tables"] + lists["blocked_tables"])
             return jsonify({"ok": True, "message": f"Connected. {len(cat.tables)} tables and views visible.",
@@ -424,14 +482,17 @@ def create_app(data_dir: str | os.PathLike | None = None) -> Flask:
             vals = {}
             try:
                 for k in ("max_rows", "query_timeout_seconds", "max_retries", "summarize_max_rows",
-                          "max_schema_chars", "max_tables_in_prompt", "history_turns"):
+                          "max_schema_chars", "max_tables_in_prompt", "history_turns",
+                          "export_max_rows", "export_timeout_seconds"):
                     v = int(request.form.get(k, "0"))
                     if v < 0 or (k in ("max_rows", "query_timeout_seconds", "max_schema_chars") and v < 1):
                         raise ValueError(k)
                     vals[k] = v
                 vals["max_rows"] = min(vals["max_rows"], 100000)
                 vals["max_retries"] = min(vals["max_retries"], 3)
-                for k in ("add_row_limit_to_sql", "summarize_results", "allow_cross_database"):
+                vals["export_max_rows"] = min(vals["export_max_rows"], 5000000)
+                for k in ("add_row_limit_to_sql", "summarize_results", "allow_cross_database", "count_total",
+                          "users_can_export"):
                     vals[k] = 1 if request.form.get(k) else 0
                 store.save_settings(vals)
                 flash("Settings saved.")
