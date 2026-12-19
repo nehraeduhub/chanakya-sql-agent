@@ -85,7 +85,8 @@ class AgentFlow(unittest.TestCase):
     def test_with_code_learning_off_no_values_are_sent(self):
         db = DatabaseProfile("Demo", DBSettings("sqlite", database=self.db_path, key="nocodes"), profile_values=False)
         fake_llm.Handler.calls.clear()
-        self.agent.ask("How many personnel in each unit?", db, LLMConfig(base_url=self.url), AgentOptions())
+        self.agent.ask("How many personnel in each unit?", db, LLMConfig(base_url=self.url),
+                       AgentOptions(summarize_results=False))
         self.assertNotIn("Alpha Battalion", str(fake_llm.Handler.calls))
 
     def test_unreachable_model(self):

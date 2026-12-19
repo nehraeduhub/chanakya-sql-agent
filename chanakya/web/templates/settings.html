@@ -14,6 +14,9 @@
       <label>Most tables sent to the model<input name="max_tables_in_prompt" type="number" min="1" value="{{ s.max_tables_in_prompt }}"></label>
     </div>
     <label class="check"><input type="checkbox" name="count_total" value="1" {{ 'checked' if s.count_total == '1' }}> When a result hits the row limit, count the total matching rows</label>
+    <h3>Stay in-house</h3>
+    <label class="check"><input type="checkbox" name="offline_only" value="1" {{ 'checked' if s.offline_only == '1' }}> Offline lock: allow only a model server and databases on this server or the private network</label>
+    <p class="hint">With the lock on, a public internet address is refused for the model and the databases. The installer also tells the operating system to block every connection outside your network for this service.</p>
     <h3>Full CSV export</h3>
     <div class="grid2">
       <label>Most rows in one export<input name="export_max_rows" type="number" min="1" max="5000000" value="{{ s.export_max_rows }}"></label>
@@ -23,7 +26,7 @@
     <h3>Other</h3>
     <label class="check"><input type="checkbox" name="add_row_limit_to_sql" value="1" {{ 'checked' if s.add_row_limit_to_sql == '1' }}> Add the row limit to the SQL itself (less load on the database)</label>
     <label class="check"><input type="checkbox" name="allow_cross_database" value="1" {{ 'checked' if s.allow_cross_database == '1' }}> Allow queries that name another database on the same server</label>
-    <label class="check"><input type="checkbox" name="summarize_results" value="1" {{ 'checked' if s.summarize_results == '1' }}> Write a one-line answer under each result</label>
+    <label class="check"><input type="checkbox" name="summarize_results" value="1" {{ 'checked' if s.summarize_results == '1' }}> Explain each result in plain words (recommended)</label>
     <p class="hint">With this on, the first rows of each result are sent to your local model to write the answer. They stay on this server. With it off, the model only ever sees table and column names.</p>
     <label>Rows used for that answer<input name="summarize_max_rows" type="number" min="1" max="200" value="{{ s.summarize_max_rows }}"></label>
     <div class="actions"><button class="btn primary">Save</button></div>

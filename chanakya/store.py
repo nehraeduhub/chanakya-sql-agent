@@ -26,8 +26,8 @@ DEFAULT_SETTINGS = {
     "query_timeout_seconds": "30",
     "max_retries": "2",
     "add_row_limit_to_sql": "1",
-    "summarize_results": "0",
-    "summarize_max_rows": "20",
+    "summarize_results": "1",
+    "summarize_max_rows": "50",
     "max_schema_chars": "12000",
     "max_tables_in_prompt": "15",
     "history_turns": "3",
@@ -36,6 +36,8 @@ DEFAULT_SETTINGS = {
     "export_max_rows": "300000",
     "export_timeout_seconds": "180",
     "users_can_export": "0",
+    "offline_only": "1",
+    "maintenance_mode": "0",
 }
 
 SCHEMA_SQL = """

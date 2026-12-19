@@ -1,0 +1,44 @@
+{% extends "base.html" %}{% block title %}Repair{% endblock %}
+{% block body %}
+<main class="page narrow">
+  <h1>Repair</h1>
+  <p class="muted">Chanakya works fully offline. When something needs fixing, an admin can bring in Claude Code on the server for a repair session, then close it again.</p>
+
+  <div class="card form">
+    <h3>Repair mode</h3>
+    {% if s.maintenance_mode == '1' %}
+      <p><b class="warnline">Repair mode is on.</b> Chat is paused for users. Admins can still use it to test fixes.</p>
+    {% else %}
+      <p>Repair mode is off. Turn it on before a repair session, so users are not answered while things change.</p>
+    {% endif %}
+    <form method="post" class="actions">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% if s.maintenance_mode == '1' %}<button class="btn primary" name="action" value="off">Turn repair mode off</button>
+      {% else %}<button class="btn" name="action" value="on">Turn repair mode on</button>{% endif %}
+    </form>
+  </div>
+
+  <div class="card form">
+    <h3>Repair with Claude Code</h3>
+    <p>Only an admin with a login on the server can do this. Claude Code runs in your own terminal and asks before every change.</p>
+    <ol class="steps">
+      <li>Open the server's terminal in your copy of the project:<pre>cd ~/chanakya-sql-agent && git pull</pre></li>
+      <li>Allow this server to reach the internet for the session, as your security rules permit.</li>
+      <li>Start the guided repair session:<pre>./repair-with-claude.sh</pre>
+        It turns repair mode on, writes the redacted health report below, and opens Claude Code with the project's rules (CLAUDE.md).</li>
+      <li>When Claude has fixed the issue, the script asks whether to install the fix (<code>sudo ./install.sh</code>) and turns repair mode off.</li>
+      <li>Close the internet access again.</li>
+    </ol>
+    <p class="hint">While connected, Claude Code sends the code and what it reads to Anthropic's servers. The health report has no passwords, users, addresses, questions or data values. Chanakya's data folder belongs to the service account, so Claude cannot read it without your sudo approval, and the project's rules tell it never to read employee records.</p>
+  </div>
+
+  <div class="card form">
+    <div class="head"><h3>Health report (redacted)</h3>
+      <span class="actions">
+        {% if not checked %}<a class="btn" href="{{ url_for('portal_maintenance', check=1) }}">Check model and databases</a>{% endif %}
+        <a class="btn" href="{{ url_for('portal_maintenance_report') }}">Download</a>
+      </span></div>
+    <pre class="report">{{ report }}</pre>
+  </div>
+</main>
+{% endblock %}

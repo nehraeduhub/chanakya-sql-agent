@@ -489,6 +489,7 @@
   });
 
   fillPickers();
+  if (boot.maintenance) $("repair-banner").hidden = false;
   if (!boot.dbs.length || !boot.models.length) {
     const b = block("turn");
     line(b, "⏺", "Setup needed", "warn");

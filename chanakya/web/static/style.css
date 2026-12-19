@@ -167,3 +167,9 @@ table.result tbody tr:hover td { background: var(--panel); }
   .topbar { flex-wrap: wrap; gap: 8px; }
   .tablewrap, .sqlbox, .acts, pre.schema { margin-left: 0; }
 }
+
+pre.report { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 12px; white-space: pre-wrap;
+  font-size: 12.5px; max-height: 520px; overflow: auto; margin: 0; }
+ol.steps { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
+ol.steps pre { background: var(--bg); padding: 6px 10px; border-radius: 6px; margin: 4px 0; }
+.banner { border: 1px solid var(--warn); color: var(--warn); border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; }

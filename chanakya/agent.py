@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import datetime as dt
-import re
 import threading
 import time
 from dataclasses import dataclass, field
@@ -87,8 +86,8 @@ class AgentOptions:
     query_timeout_seconds: int = 30
     max_retries: int = 2
     add_row_limit: bool = True
-    summarize_results: bool = False
-    summarize_max_rows: int = 20
+    summarize_results: bool = True
+    summarize_max_rows: int = 50
     max_schema_chars: int = 12000
     max_tables_in_prompt: int = 15
     allow_cross_database: bool = False
@@ -273,9 +272,9 @@ class Agent:
             if qr.truncated and opts.count_total:
                 res.total_rows = self._count(db, validator, check.original, opts, emit)
             if opts.summarize_results and qr.columns:
-                emit({"type": "step", "id": "sum", "text": "Writing a short answer"})
+                emit({"type": "step", "id": "sum", "text": "Explaining the result"})
                 try:
-                    res.answer = self._summarize(llm, question, qr, opts.summarize_max_rows)
+                    res.answer = self._summarize(llm, question, qr, opts.summarize_max_rows, res.total_rows)
                     emit({"type": "answer", "text": res.answer})
                 except LLMError as e:
                     emit({"type": "note", "text": f"Could not write a summary: {e}"})
@@ -330,17 +329,39 @@ class Agent:
         return total
 
     @staticmethod
-    def _summarize(llm: LLMClient, question: str, qr: QueryResult, max_rows: int) -> str:
+    def _summarize(llm: LLMClient, question: str, qr: QueryResult, max_rows: int,
+                   total_rows: int | None = None) -> str:
+        """A short written answer. The numbers it may use are worked out here in code and given to the
+        model as facts, so it explains rather than calculates."""
+        if not qr.rows:
+            return "No records match this question."
         sample = [qr.columns] + qr.rows[:max_rows]
         table = "\n".join(" | ".join("" if v is None else str(v) for v in r) for r in sample)
-        more = f"\n(showing {min(max_rows, len(qr.rows))} of {len(qr.rows)} rows)" if len(qr.rows) > max_rows else ""
+        facts = [f"Rows returned: {len(qr.rows)}" + (" (the row limit was reached)" if qr.truncated else "")]
+        if total_rows is not None:
+            facts.append(f"Rows matching in total: {total_rows}")
+        for i, col in enumerate(qr.columns):
+            nums = [r[i] for r in qr.rows if isinstance(r[i], (int, float)) and not isinstance(r[i], bool)]
+            if len(nums) >= 2 and len(nums) == len([r for r in qr.rows if r[i] is not None]) and not qr.truncated:
+                total = sum(nums)
+                facts.append(f"Column {col}: total {round(total, 2)}, highest {max(nums)}, lowest {min(nums)}")
+                if len(qr.columns) == 2 and total:
+                    top = max(qr.rows, key=lambda r: r[i] if isinstance(r[i], (int, float)) else -1)
+                    facts.append(f"Largest group: {top[1 - i]} with {top[i]} ({round(100 * top[i] / total, 1)}% of {round(total, 2)})")
+        shown = f"\n(showing the first {max_rows} of {len(qr.rows)} rows)" if len(qr.rows) > max_rows else ""
         msgs = [
-            {"role": "system", "content": "Answer the user's question in one or two plain sentences using only "
-                                          "the query result given. Use the same language as the question. "
-                                          "Do not invent numbers."},
-            {"role": "user", "content": f"Question: {question}\n\nQuery result:\n{table}{more}"},
+            {"role": "system", "content": (
+                "You explain database query results to an officer in plain words.\n"
+                "Write 2 to 4 short sentences. Start with the direct answer to the question, with its key "
+                "number. Then mention what stands out, such as the highest and lowest groups or a share in "
+                "percent. If not every matching row is shown, say how many match in total.\n"
+                "Use only the facts and the result given. Never invent or estimate numbers. Do not mention SQL, "
+                "tables or columns by their technical names. Answer in the same language as the question "
+                "(English, Hindi or Hinglish).")},
+            {"role": "user", "content": f"Question: {question}\n\nFacts worked out from the full result:\n- "
+                                        + "\n- ".join(facts) + f"\n\nResult:\n{table}{shown}"},
         ]
-        return re.sub(r"\s+", " ", llm.chat(msgs)).strip()[:1000]
+        return llm.chat(msgs).strip()[:2000]
 
 
 def _first_line(e: Exception) -> str:

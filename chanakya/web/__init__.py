@@ -12,13 +12,15 @@ from collections import defaultdict
 from functools import wraps
 from pathlib import Path
 
-from flask import (Flask, Response, abort, flash, g, jsonify, redirect, render_template, request, session,
+from flask import (Flask, Response, abort, flash, jsonify, redirect, render_template, request, session,
                    stream_with_context, url_for)
 
 from .. import __version__
 from ..agent import Agent, AgentOptions, DatabaseProfile, parse_examples
 from ..executor import DB_TYPES, DBSettings, Executor
+from ..doctor import build_report
 from ..llm import LLMClient, LLMConfig, LLMError
+from ..netguard import check_host, check_url, explain
 from ..store import Store, _parse_options
 
 
@@ -42,10 +44,12 @@ def create_app(data_dir: str | os.PathLike | None = None) -> Flask:
 
     # ------------------------------------------------------------ helpers
     def current_user():
-        if "user" not in g:
+        # cached per request (not in g, which a still-open streamed response could share)
+        env = request.environ
+        if "chanakya.user" not in env:
             uid = session.get("uid")
-            g.user = store.get_user(uid) if uid else None
-        return g.user
+            env["chanakya.user"] = store.get_user(uid) if uid else None
+        return env["chanakya.user"]
 
     def csrf_token() -> str:
         if "csrf" not in session:
@@ -93,6 +97,25 @@ def create_app(data_dir: str | os.PathLike | None = None) -> Flask:
         return DatabaseProfile(name=row["name"], settings=store.db_settings(row), notes=row.get("notes") or "",
                                examples=row.get("examples") or "",
                                profile_values=bool(row.get("profile_values", 1)), **lists)
+
+    def offline_problem(model_row: dict | None, db_row: dict | None) -> str:
+        """Offline lock: refuse a model or database outside this server / private network."""
+        if store.settings()["offline_only"] != "1":
+            return ""
+        if model_row:
+            ok, why = check_url(model_row["base_url"])
+            if not ok:
+                return explain("model server", why)
+        if db_row and db_row["db_type"] != "sqlite":
+            ok, why = check_host(db_row["host"])
+            if not ok:
+                return explain("database", why)
+        return ""
+
+    def maintenance_block():
+        if store.settings()["maintenance_mode"] == "1" and current_user()["role"] != "admin":
+            return jsonify({"error": "Chanakya is being repaired by an admin. Please try again a little later."}), 503
+        return None
 
     def client_ip() -> str:
         return request.remote_addr or "?"
@@ -158,6 +181,7 @@ def create_app(data_dir: str | os.PathLike | None = None) -> Flask:
             "username": current_user()["username"], "max_rows": store.setting_int("max_rows"),
             "can_export": current_user()["role"] == "admin" or store.settings()["users_can_export"] == "1",
             "export_max_rows": store.setting_int("export_max_rows"),
+            "maintenance": store.settings()["maintenance_mode"] == "1",
             "history_turns": store.setting_int("history_turns")}))
 
     def _pick(db_id, model_id):
@@ -202,11 +226,17 @@ def create_app(data_dir: str | os.PathLike | None = None) -> Flask:
         question = str(body.get("question", "")).strip()[:2000]
         if not question:
             return jsonify({"error": "Type a question."}), 400
+        blocked = maintenance_block()
+        if blocked:
+            return blocked
         db_row, model_row = _pick(body.get("db_id"), body.get("model_id"))
         if not db_row:
             return jsonify({"error": "No database is set up yet. An admin can add one under Databases."}), 400
         if not model_row:
             return jsonify({"error": "No model is set up yet. An admin can add one under Models."}), 400
+        problem = offline_problem(model_row, db_row)
+        if problem:
+            return jsonify({"error": problem}), 400
         history = body.get("history") if isinstance(body.get("history"), list) else []
         history = history[-store.setting_int("history_turns"):] if store.setting_int("history_turns") else []
         username, client_ip_value = current_user()["username"], client_ip()
@@ -233,6 +263,10 @@ def create_app(data_dir: str | os.PathLike | None = None) -> Flask:
         db_row, _ = _pick(body.get("db_id"), None)
         if not db_row or not sql:
             return jsonify({"error": "Choose a database and give the SQL to run."}), 400
+        blocked = maintenance_block() or (offline_problem(None, db_row) and
+                                          (jsonify({"error": offline_problem(None, db_row)}), 400))
+        if blocked:
+            return blocked
         username, ip, opts = current_user()["username"], client_ip(), options()
         try:
             prof = profile(db_row)
@@ -260,6 +294,10 @@ def create_app(data_dir: str | os.PathLike | None = None) -> Flask:
         db_row, _ = _pick(body.get("db_id"), None)
         if not db_row or not sql:
             return jsonify({"error": "Nothing to export."}), 400
+        blocked = maintenance_block() or (offline_problem(None, db_row) and
+                                          (jsonify({"error": offline_problem(None, db_row)}), 400))
+        if blocked:
+            return blocked
         try:
             prof = profile(db_row)
             cat = agent.catalog(prof)
@@ -353,6 +391,10 @@ def create_app(data_dir: str | os.PathLike | None = None) -> Flask:
                 flash("Model removed.")
                 return redirect(url_for("portal_models"))
             try:
+                if store.settings()["offline_only"] == "1":
+                    ok, why = check_url(request.form.get("base_url", ""))
+                    if not ok:
+                        raise ValueError(explain("model server", why))
                 store.save_model(request.form.to_dict(), mid)
                 flash("Model saved.")
                 return redirect(url_for("portal_models"))
@@ -376,6 +418,11 @@ def create_app(data_dir: str | os.PathLike | None = None) -> Flask:
         cfg = _llm_from_form(request.form.to_dict())
         client = LLMClient(cfg)
         out = {"ok": False, "models": []}
+        if store.settings()["offline_only"] == "1":
+            ok, why = check_url(cfg.base_url)
+            if not ok:
+                out["message"] = explain("model server", why)
+                return jsonify(out)
         try:
             out["models"] = client.list_models()
         except LLMError as e:
@@ -402,6 +449,10 @@ def create_app(data_dir: str | os.PathLike | None = None) -> Flask:
 
     def _db_form_data(form: dict) -> dict:
         data = dict(form)
+        if data.get("db_type") != "sqlite" and store.settings()["offline_only"] == "1" and data.get("host"):
+            ok, why = check_host(data["host"])
+            if not ok:
+                raise ValueError(explain("database", why))
         if data.get("db_type") == "sqlite":
             p = Path(data.get("database", "")).expanduser()
             try:
@@ -492,7 +543,7 @@ def create_app(data_dir: str | os.PathLike | None = None) -> Flask:
                 vals["max_retries"] = min(vals["max_retries"], 3)
                 vals["export_max_rows"] = min(vals["export_max_rows"], 5000000)
                 for k in ("add_row_limit_to_sql", "summarize_results", "allow_cross_database", "count_total",
-                          "users_can_export"):
+                          "users_can_export", "offline_only"):
                     vals[k] = 1 if request.form.get(k) else 0
                 store.save_settings(vals)
                 flash("Settings saved.")
@@ -531,6 +582,29 @@ def create_app(data_dir: str | os.PathLike | None = None) -> Flask:
     @admin_required
     def portal_audit():
         return render_template("audit.html", entries=store.audit_entries(300))
+
+    @app.route("/portal/maintenance", methods=["GET", "POST"])
+    @admin_required
+    def portal_maintenance():
+        if request.method == "POST":
+            on = request.form.get("action") == "on"
+            store.save_settings({"maintenance_mode": 1 if on else 0})
+            store.audit(username=current_user()["username"], source=f"web {client_ip()}", db_name="", model_name="",
+                        question="", sql="", status="repair_mode_on" if on else "repair_mode_off", rows=None,
+                        duration_ms=0, error="", attempts=0)
+            flash("Repair mode is on: chat is paused for users, admins can still use it." if on
+                  else "Repair mode is off: chat is open for everyone.")
+            return redirect(url_for("portal_maintenance"))
+        report = build_report(store, redact=True, check_connections=request.args.get("check") == "1")
+        return render_template("maintenance.html", report=report, s=store.settings(),
+                               checked=request.args.get("check") == "1")
+
+    @app.get("/portal/maintenance/report.md")
+    @admin_required
+    def portal_maintenance_report():
+        report = build_report(store, redact=True, check_connections=True)
+        return Response(report, mimetype="text/markdown",
+                        headers={"Content-Disposition": 'attachment; filename="chanakya-health-report.md"'})
 
     @app.get("/healthz")
     def healthz():

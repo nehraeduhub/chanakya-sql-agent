@@ -20,6 +20,7 @@
     <a href="{{ url_for('portal_settings') }}" class="{{ 'on' if '/portal/settings' in request.path }}">Safety</a>
     <a href="{{ url_for('portal_users') }}" class="{{ 'on' if '/portal/users' in request.path }}">Users</a>
     <a href="{{ url_for('portal_audit') }}" class="{{ 'on' if '/portal/audit' in request.path }}">Audit log</a>
+    <a href="{{ url_for('portal_maintenance') }}" class="{{ 'on' if '/portal/maintenance' in request.path }}">Repair</a>
     {% endif %}
   </nav>
   <form method="post" action="{{ url_for('logout') }}" class="who">

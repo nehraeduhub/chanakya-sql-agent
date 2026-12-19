@@ -31,8 +31,8 @@ def answer(messages: list[dict]) -> str:
         if m["role"] == "user" and not m["content"].startswith(("That query", "The database returned")):
             first_q = m["content"].lower()
             break
-    if messages[0]["role"] == "system" and "query result" in last_user:
-        return "There are 5 units in the result."
+    if messages[0]["role"] == "system" and "explain database query results" in messages[0]["content"].lower():
+        return "There are 6 units. Signals Wing has the most people."
     q = first_q or last_user
     retrying = last_user.startswith(("that query", "the database returned"))
     for words, sql, fixed in EXTRA_RULES + RULES:

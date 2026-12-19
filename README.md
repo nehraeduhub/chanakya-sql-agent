@@ -2,8 +2,8 @@
 
 Ask your database questions in plain English or Hindi. Chanakya sends the question and the
 database structure to **your own local model** (Qwen on Ollama, or any OpenAI-compatible server),
-checks that the SQL it writes is a single read-only `SELECT`, runs it, and shows the result.
-Nothing leaves your server.
+checks that the SQL it writes is a single read-only `SELECT`, runs it, shows the result and then
+**explains it in plain words**. It runs completely in-house: nothing goes online.
 
 ```
 > how many leave applications are pending in each unit?
@@ -18,9 +18,21 @@ Nothing leaves your server.
   ┌─────────────────┬─────────┐
   │ unit_name       │ pending │ ...
   ⎿ 6 rows · 41 ms        [Copy SQL] [Download CSV] [Save as example]
+⏺ 1,284 leave applications are pending across 6 units. 112 Battalion has the most, 318
+  (25%), and Training Centre 3 has the fewest, 64.
 ```
 
 **What you get**
+
+- **Descriptive answers**: after every result, your local model writes 2 to 4 plain sentences:
+  the direct answer first, then what stands out (highest, lowest, shares). Totals and percentages are
+  worked out by the code and handed to the model, so it explains rather than guesses numbers.
+- **Completely in-house**: an offline lock refuses any model server or database outside this server
+  and your private network, and systemd blocks the service from every other address at kernel level.
+  No CDN, web fonts, telemetry or update checks.
+- **Admin-only repair with Claude Code**: a Repair page and `./repair-with-claude.sh` let an admin
+  pause chat, open a short Claude Code session with a redacted health report, install the fix and
+  close the session again.
 
 - **Chat screen** in the style of Claude Code: dark terminal look, live steps, highlighted SQL,
   result tables, CSV download, follow-up questions ("now only the North sector"), `/` commands.
@@ -151,13 +163,12 @@ Keys: **Enter** sends, **Shift+Enter** new line, **↑/↓** previous questions,
 
 1. The structure (tables, columns, keys, comments) is read once and cached. For big databases only
    the most relevant tables are sent, picked by word overlap with the question and the examples.
-2. The model gets: the rules for your database type, the schema with column comments, the common
+2. To write the SQL, the model gets: the rules for your database type, the schema with column comments, the common
    values of short code columns, your notes, up to 5 matching examples, and the last few questions
    with their SQL (for follow-ups). **It never sees rows of personal data.** Code values come only
    from columns with 30 or fewer different values, and columns that look personal (name, phone,
    Aadhaar, address, date of birth, pay, medical, religion, caste) are never read. You can switch
-   code learning off per database or list more columns to skip. Rows are sent only if an admin turns
-   on *Write a one-line answer* in **Safety**. Everything stays on your server.
+   code learning off per database or list more columns to skip.
 3. The SQL is checked: one statement only; it must be `SELECT`/`WITH`/`UNION`; no `INSERT`, `UPDATE`,
    `DELETE`, DDL, `EXEC`, `INTO`, `COPY`, `FOR UPDATE`, `SET`, `ATTACH`, `PRAGMA`; no dangerous functions
    (`xp_cmdshell`, `pg_read_file`, `load_file`, `sleep`, `OPENROWSET`, `utl_http` and more); no system
@@ -165,12 +176,51 @@ Keys: **Enter** sends, **Shift+Enter** new line, **↑/↓** previous questions,
 4. It runs inside a read-only transaction (PostgreSQL, MySQL, Oracle), with `PRAGMA query_only` and a
    read-only file for SQLite, with a time limit, and is always rolled back.
 5. If the database returns an error, the error goes back to the model to fix (2 tries by default).
-6. If a list stops at the row limit, a `COUNT(*)` of the same query shows how many rows match in
+6. To explain the answer, the model then gets the question, up to 50 result rows and the totals
+   worked out by the code. This uses your local model only; an admin can switch explanations off in
+   **Safety**, and then the model never sees result rows.
+7. If a list stops at the row limit, a `COUNT(*)` of the same query shows how many rows match in
    total, and **Export all rows** streams the full result as CSV straight from the database.
-7. Every question, its SQL, the outcome and who asked is written to the audit log
+8. Every question, its SQL, the outcome and who asked is written to the audit log
    (**Audit log** page and `/var/lib/chanakya/audit.jsonl`, ready for your SIEM).
 
-## 7. Large databases (lakhs of rows)
+## 7. In-house only, and repairs with Claude Code
+
+**What stays inside.** The chat, the model, the database and every answer stay on your server and
+network. Three things keep it that way:
+
+1. **Offline lock** (Safety page, on by default): a model server or database address that is on the
+   public internet is refused when you save it, test it, or ask a question.
+2. **Kernel firewall for the service**: the installer adds `IPAddressDeny=any` and allows only this
+   server and private ranges (10.x, 172.16 to 31.x, 192.168.x). If your office network uses another
+   internal range, add it: `sudo CHANAKYA_ALLOW_NETWORKS=164.100.0.0/16 ./install.sh`.
+3. **No outside files**: the web pages load nothing from the internet, and a strict Content Security
+   Policy stops them from connecting anywhere but the server itself.
+
+Installing and upgrading need internet once (or the offline wheel folder in section 11), and so
+does pulling a model into Ollama.
+
+**When something needs fixing.** Only a portal admin with a login on the server can do this:
+
+1. Open **Repair** in the portal (or run the script below, which does the same). Repair mode pauses
+   chat for users; admins can still test.
+2. On the server, in your copy of the project: `git pull && ./repair-with-claude.sh`
+   - It needs Claude Code installed for your user (`npm install -g @anthropic-ai/claude-code`) and
+     internet access for the length of the session, as your security rules allow.
+   - It writes a **redacted health report** (settings, versions, connection checks, recent error types;
+     no passwords, keys, usernames, addresses, questions or data values) and opens Claude Code with
+     the project rules in `CLAUDE.md`. Claude asks before every command or change.
+3. When it is fixed, the script offers `sudo ./install.sh` to install the fix and turns repair mode off.
+4. Close the server's internet access again.
+
+While connected, Claude Code sends the code and whatever it reads to Anthropic's servers, so the
+rules in `CLAUDE.md` forbid it from reading employee data or Chanakya's data folder, and that folder
+belongs to the `chanakya` service account, so it cannot be read without your sudo approval.
+
+The same report is available any time with `sudo chanakya-admin doctor` (add `--full` for an
+unredacted copy to keep on the server).
+
+## 8. Large databases (lakhs of rows)
 
 - **Indexes decide speed.** Questions filter and join on columns like `unit_id`, `status`,
   `home_state` and dates. Index the ones people ask about; the agent cannot fix a slow table.
@@ -187,7 +237,7 @@ Keys: **Enter** sends, **Shift+Enter** new line, **↑/↓** previous questions,
 - **Model size**: a 7B model handles single-table and simple join questions. For many-table joins, a
   14B or 32B coder model (Qwen2.5-Coder-14B/32B, XiYanSQL-QwenCoder-32B) is noticeably better.
 
-## 8. Admin tool
+## 9. Admin tool
 
 ```bash
 sudo chanakya-admin users                       # list portal users
@@ -196,17 +246,19 @@ sudo chanakya-admin create-user ops --role admin
 sudo chanakya-admin set-password admin          # reset a password
 sudo chanakya-admin check                       # test the default model and every database
 sudo chanakya-admin ask "how many units are there?" --csv /tmp/units.csv
+sudo chanakya-admin doctor                      # redacted health report
+sudo chanakya-admin repair-mode on              # pause chat for users (off to reopen)
 ```
 
 Logs: `sudo journalctl -u chanakya -f`. Settings file: `/etc/chanakya/chanakya.env`.
 
-## 9. Backups
+## 10. Backups
 
 Back up the whole `/var/lib/chanakya` folder. It holds the users, connections, examples, audit log
 and `secret.key`. **Without `secret.key`, saved database passwords cannot be decrypted**: keep the
 backup as safe as the passwords themselves.
 
-## 10. Server without internet (air-gapped)
+## 11. Server without internet (air-gapped)
 
 On a machine with internet, the **same Ubuntu and Python version** as the server:
 
@@ -219,7 +271,7 @@ pip download -d wheels pip setuptools wheel ".[all]"
 Scan and copy the folder to the server, then install with
 `sudo CHANAKYA_OFFLINE_WHEELS=$PWD/wheels ./install.sh`. The installer then installs only from that folder.
 
-## 11. Troubleshooting
+## 12. Troubleshooting
 
 - **Model test fails with "Cannot reach the model server"**: is Ollama running (`systemctl status ollama`)?
   If Ollama is on another machine, start it with `OLLAMA_HOST=0.0.0.0` and use that machine's IP.
@@ -234,12 +286,12 @@ Scan and copy the folder to the server, then install with
 - **Wrong tables or columns**: add notes and examples (section 4), hide unrelated tables, or try a
   bigger or SQL-tuned model such as XiYanSQL-QwenCoder or Arctic-Text2SQL.
 
-## 12. Development and tests
+## 13. Development and tests
 
 ```bash
 python3 -m venv venv && . venv/bin/activate
 pip install -e ".[all]"
-python -m unittest discover -s tests -t .      # 36 tests, uses a stand-in model server
+python -m unittest discover -s tests -t .      # 42 tests, uses a stand-in model server
 
 # Real PostgreSQL with 2 lakh made-up employees (8 more tests):
 psql -d hrdemo -f sample/make_pg_demo.sql

@@ -34,6 +34,7 @@ command -v apt-get >/dev/null || die "This installer is for Ubuntu/Debian (apt).
 
 UPGRADE=0
 [[ -f "$CONF_DIR/chanakya.env" ]] && UPGRADE=1
+CLI_ALLOW_NETS="${CHANAKYA_ALLOW_NETWORKS-__unset__}"   # a value given on the command line wins on upgrade
 
 # ---------------------------------------------------------------- settings
 if [[ $UPGRADE -eq 1 ]]; then
@@ -41,6 +42,8 @@ if [[ $UPGRADE -eq 1 ]]; then
   # shellcheck disable=SC1091
   source "$CONF_DIR/chanakya.env"
   PORT="${CHANAKYA_PORT:-8085}"; BIND="${CHANAKYA_BIND:-0.0.0.0}"; HTTPS="${CHANAKYA_HTTPS:-1}"
+  ALLOW_NETS="${CHANAKYA_ALLOW_NETWORKS:-}"
+  [[ "$CLI_ALLOW_NETS" == "__unset__" ]] || ALLOW_NETS="$CLI_ALLOW_NETS"
 else
   say "Installing Chanakya SQL Agent"
   PORT="${CHANAKYA_PORT:-$(ask "Port for the web portal" 8085)}"
@@ -49,7 +52,10 @@ else
   case "$BIND_ANS" in y|Y|yes|0.0.0.0) BIND=0.0.0.0 ;; n|N|no|127.0.0.1) BIND=127.0.0.1 ;; *) BIND="$BIND_ANS" ;; esac
   HTTPS_ANS="${CHANAKYA_HTTPS_ANSWER:-$(ask "Use HTTPS with a self-signed certificate? (recommended, passwords are typed in the portal)" y)}"
   case "$HTTPS_ANS" in y|Y|yes|1) HTTPS=1 ;; *) HTTPS=0 ;; esac
+  ALLOW_NETS="${CHANAKYA_ALLOW_NETWORKS:-}"
 fi
+# Only digits, dots, colons, slashes, commas and spaces are accepted in the network list.
+[[ "$ALLOW_NETS" =~ ^[0-9a-fA-F.:/,\ ]*$ ]] || die "CHANAKYA_ALLOW_NETWORKS may contain only addresses like 100.64.0.0/10"
 
 # ---------------------------------------------------------------- packages
 export DEBIAN_FRONTEND=noninteractive
@@ -111,6 +117,8 @@ CHANAKYA_DATA_DIR=$DATA_DIR
 CHANAKYA_PORT=$PORT
 CHANAKYA_BIND=$BIND
 CHANAKYA_HTTPS=$HTTPS
+# Extra internal networks besides 10/8, 172.16/12, 192.168/16 (comma separated), e.g. 100.64.0.0/10
+CHANAKYA_ALLOW_NETWORKS=$ALLOW_NETS
 EOF
 chown root:"$SVC_USER" "$CONF_DIR/chanakya.env"
 chmod 640 "$CONF_DIR/chanakya.env"
@@ -144,6 +152,9 @@ ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectControlGroups=true
 RestrictSUIDSGID=true
+# Stay in-house: the kernel drops every connection outside this server and your private network.
+IPAddressDeny=any
+IPAddressAllow=localhost link-local 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7 ${ALLOW_NETS//,/ }
 LockPersonality=true
 CapabilityBoundingSet=
 AmbientCapabilities=
@@ -201,6 +212,8 @@ fi
 IP=$(hostname -I 2>/dev/null | awk '{print $1}')
 echo
 ok "Open the portal:  $SCHEME://${IP:-127.0.0.1}:$PORT"
+echo "   In-house only: the service can reach only this server and private networks (10.x, 172.16-31.x, 192.168.x)."
+echo "   If your model or database uses another internal range, add it:  sudo CHANAKYA_ALLOW_NETWORKS=a.b.c.d/16 ./install.sh"
 echo "   Sign in, then add your model (Models) and your database (Databases)."
 echo "   Admin tool:      sudo chanakya-admin --help"
 echo "   Logs:            sudo journalctl -u $SERVICE -f"

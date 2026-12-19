@@ -12,3 +12,5 @@ sample/demo.db
 *.jsonl
 secret.key
 session.key
+.chanakya-report.md
+.venv/

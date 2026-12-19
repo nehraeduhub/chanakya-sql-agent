@@ -6,6 +6,8 @@
     chanakya-admin check
     chanakya-admin ask "how many personnel are in each unit?" [--db NAME] [--csv out.csv]
     chanakya-admin serve [--host 127.0.0.1 --port 8085]      (test server; use gunicorn in production)
+    chanakya-admin doctor [--full] [--no-check]               (health report; redacted unless --full)
+    chanakya-admin repair-mode on|off|status                  (pause chat for users during a repair)
 """
 
 from __future__ import annotations
@@ -65,6 +67,11 @@ def main(argv=None) -> int:
     a.add_argument("--db", help="database name (default: the default database)")
     a.add_argument("--model", help="model name (default: the default model)")
     a.add_argument("--csv", help="also save the result to this CSV file")
+    dr = sp.add_parser("doctor", help="print a health report (redacted, safe to share for repairs)")
+    dr.add_argument("--full", action="store_true", help="include users, addresses and recent questions (keep private)")
+    dr.add_argument("--no-check", action="store_true", help="do not test the model and database connections")
+    rm = sp.add_parser("repair-mode", help="pause chat for users while an admin repairs Chanakya")
+    rm.add_argument("state", choices=["on", "off", "status"])
     v = sp.add_parser("serve", help="run a test web server")
     v.add_argument("--host", default="127.0.0.1")
     v.add_argument("--port", type=int, default=8085)
@@ -88,6 +95,16 @@ def main(argv=None) -> int:
     elif args.cmd == "users":
         for u in store.list_users():
             print(f"{u['username']:<24} {u['role']}")
+    elif args.cmd == "doctor":
+        from .doctor import build_report
+        print(build_report(store, redact=not args.full, check_connections=not args.no_check), end="")
+    elif args.cmd == "repair-mode":
+        if args.state != "status":
+            store.save_settings({"maintenance_mode": 1 if args.state == "on" else 0})
+            store.audit(username=os.environ.get("SUDO_USER") or os.environ.get("USER", "cli"), source="cli",
+                        db_name="", model_name="", question="", sql="", status=f"repair_mode_{args.state}",
+                        rows=None, duration_ms=0, error="", attempts=0)
+        print("Repair mode is " + ("on" if store.settings()["maintenance_mode"] == "1" else "off") + ".")
     elif args.cmd == "check":
         return _check(store)
     elif args.cmd == "ask":
