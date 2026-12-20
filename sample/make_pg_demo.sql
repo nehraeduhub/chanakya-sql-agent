@@ -1,4 +1,4 @@
--- Made-up HR data at real scale (2 lakh employees) for trying Chanakya on PostgreSQL.
+-- Made-up HR data at real scale (2 lakh employees) for trying Sutra AI on PostgreSQL.
 -- psql -d yourtestdb -f sample/make_pg_demo.sql      (every name and number is invented)
 DROP SCHEMA IF EXISTS hr CASCADE;
 CREATE SCHEMA hr;

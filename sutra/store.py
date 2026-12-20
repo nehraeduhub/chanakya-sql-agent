@@ -94,7 +94,7 @@ class Store:
         if mode & 0o077:
             os.chmod(key_path, 0o600)
         self._fernet = Fernet(key_path.read_bytes().strip())
-        self.db_path = self.data_dir / "chanakya.db"
+        self.db_path = self.data_dir / "sutra.db"
         self._lock = threading.Lock()
         with self._conn() as c:
             c.executescript(SCHEMA_SQL)

@@ -1,4 +1,4 @@
-"""Creates sample/demo.db, a small made-up HR database for trying Chanakya.
+"""Creates sample/demo.db, a small made-up HR database for trying Sutra AI.
 
 All names and numbers are invented. Run:  python3 sample/make_sample_db.py [path]
 """

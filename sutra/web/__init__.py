@@ -25,20 +25,20 @@ from ..store import Store, _parse_options
 
 
 def create_app(data_dir: str | os.PathLike | None = None) -> Flask:
-    data_dir = Path(data_dir or os.environ.get("CHANAKYA_DATA_DIR") or Path.cwd() / "data")
+    data_dir = Path(data_dir or os.environ.get("SUTRA_DATA_DIR") or Path.cwd() / "data")
     store = Store(data_dir)
     agent = Agent(Executor())
 
     app = Flask(__name__)
     app.secret_key = store.session_secret()
-    https = os.environ.get("CHANAKYA_HTTPS", "0") == "1"
+    https = os.environ.get("SUTRA_HTTPS", "0") == "1"
     app.config.update(
         SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Strict", SESSION_COOKIE_SECURE=https,
-        SESSION_COOKIE_NAME="chanakya_session", PERMANENT_SESSION_LIFETIME=8 * 3600,
+        SESSION_COOKIE_NAME="sutra_session", PERMANENT_SESSION_LIFETIME=8 * 3600,
         MAX_CONTENT_LENGTH=2 * 1024 * 1024,
     )
-    app.extensions["chanakya_store"] = store
-    app.extensions["chanakya_agent"] = agent
+    app.extensions["sutra_store"] = store
+    app.extensions["sutra_agent"] = agent
 
     failed_logins: dict[str, list[float]] = defaultdict(list)
 
@@ -46,10 +46,10 @@ def create_app(data_dir: str | os.PathLike | None = None) -> Flask:
     def current_user():
         # cached per request (not in g, which a still-open streamed response could share)
         env = request.environ
-        if "chanakya.user" not in env:
+        if "sutra.user" not in env:
             uid = session.get("uid")
-            env["chanakya.user"] = store.get_user(uid) if uid else None
-        return env["chanakya.user"]
+            env["sutra.user"] = store.get_user(uid) if uid else None
+        return env["sutra.user"]
 
     def csrf_token() -> str:
         if "csrf" not in session:
@@ -114,7 +114,7 @@ def create_app(data_dir: str | os.PathLike | None = None) -> Flask:
 
     def maintenance_block():
         if store.settings()["maintenance_mode"] == "1" and current_user()["role"] != "admin":
-            return jsonify({"error": "Chanakya is being repaired by an admin. Please try again a little later."}), 503
+            return jsonify({"error": "Sutra AI is being repaired by an admin. Please try again a little later."}), 503
         return None
 
     def client_ip() -> str:
@@ -338,7 +338,7 @@ def create_app(data_dir: str | os.PathLike | None = None) -> Flask:
                             duration_ms=int((time.monotonic() - t0) * 1000), error=err, attempts=1)
 
         return Response(stream_with_context(gen()), mimetype="text/csv",
-                        headers={"Content-Disposition": 'attachment; filename="chanakya-export.csv"',
+                        headers={"Content-Disposition": 'attachment; filename="sutra-export.csv"',
                                  "Cache-Control": "no-store", "X-Export-Limit": str(cap)})
 
     @app.get("/api/schema")
@@ -457,7 +457,7 @@ def create_app(data_dir: str | os.PathLike | None = None) -> Flask:
             p = Path(data.get("database", "")).expanduser()
             try:
                 if p.resolve().is_relative_to(store.data_dir.resolve()):
-                    raise ValueError("That file belongs to Chanakya itself and cannot be added as a database.")
+                    raise ValueError("That file belongs to Sutra AI itself and cannot be added as a database.")
             except OSError:
                 pass
         return data
@@ -604,7 +604,7 @@ def create_app(data_dir: str | os.PathLike | None = None) -> Flask:
     def portal_maintenance_report():
         report = build_report(store, redact=True, check_connections=True)
         return Response(report, mimetype="text/markdown",
-                        headers={"Content-Disposition": 'attachment; filename="chanakya-health-report.md"'})
+                        headers={"Content-Disposition": 'attachment; filename="sutra-health-report.md"'})
 
     @app.get("/healthz")
     def healthz():

@@ -175,7 +175,7 @@ class QueryValidator:
             root.set("order", None)
             if isinstance(root, exp.Select) and (root.args.get("limit") or root.args.get("fetch")):
                 return None  # the query already limits itself; its count is the row count
-            return exp.select("COUNT(*)").from_(root.subquery("chanakya_count")).sql(dialect=self.dialect)
+            return exp.select("COUNT(*)").from_(root.subquery("sutra_count")).sql(dialect=self.dialect)
         except Exception:  # noqa: BLE001
             return None
 

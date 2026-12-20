@@ -1,8 +1,8 @@
-"""Keeps Chanakya in-house: the model server and databases must be on this server or your
+"""Keeps Sutra AI in-house: the model server and databases must be on this server or your
 private network. A public internet address is refused while the offline lock is on.
 
 Extra internal ranges (for networks that use non-private addresses) can be listed in
-CHANAKYA_ALLOW_NETWORKS, e.g. "100.64.0.0/10, 164.100.0.0/16", in /etc/chanakya/chanakya.env.
+SUTRA_ALLOW_NETWORKS, e.g. "100.64.0.0/10, 164.100.0.0/16", in /etc/sutra/sutra.env.
 The installer also gives the same list to systemd, which blocks all other traffic at kernel level.
 """
 
@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 
 def _extra_networks():
     nets = []
-    for part in os.environ.get("CHANAKYA_ALLOW_NETWORKS", "").replace(";", ",").replace(" ", ",").split(","):
+    for part in os.environ.get("SUTRA_ALLOW_NETWORKS", "").replace(";", ",").replace(" ", ",").split(","):
         if part.strip():
             try:
                 nets.append(ipaddress.ip_network(part.strip(), strict=False))
@@ -59,4 +59,4 @@ def check_url(url: str) -> tuple[bool, str]:
 def explain(what: str, why: str) -> str:
     return (f"Offline lock: the {what} must be on this server or your own network, but {why}. "
             "Nothing is sent outside. An admin can change this under Safety, or add your internal "
-            "range to CHANAKYA_ALLOW_NETWORKS.")
+            "range to SUTRA_ALLOW_NETWORKS.")

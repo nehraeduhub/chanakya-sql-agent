@@ -1,13 +1,13 @@
 """Command line: user management, checks, and asking questions from the terminal.
 
-    chanakya-admin create-user admin --role admin
-    chanakya-admin set-password admin
-    chanakya-admin users
-    chanakya-admin check
-    chanakya-admin ask "how many personnel are in each unit?" [--db NAME] [--csv out.csv]
-    chanakya-admin serve [--host 127.0.0.1 --port 8085]      (test server; use gunicorn in production)
-    chanakya-admin doctor [--full] [--no-check]               (health report; redacted unless --full)
-    chanakya-admin repair-mode on|off|status                  (pause chat for users during a repair)
+    sutra-admin create-user admin --role admin
+    sutra-admin set-password admin
+    sutra-admin users
+    sutra-admin check
+    sutra-admin ask "how many personnel are in each unit?" [--db NAME] [--csv out.csv]
+    sutra-admin serve [--host 127.0.0.1 --port 8085]      (test server; use gunicorn in production)
+    sutra-admin doctor [--full] [--no-check]               (health report; redacted unless --full)
+    sutra-admin repair-mode on|off|status                  (pause chat for users during a repair)
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from .store import Store
 
 
 def _store(args) -> Store:
-    return Store(args.data_dir or os.environ.get("CHANAKYA_DATA_DIR") or Path.cwd() / "data")
+    return Store(args.data_dir or os.environ.get("SUTRA_DATA_DIR") or Path.cwd() / "data")
 
 
 def _password(prompt="Password: ") -> str:
@@ -50,8 +50,8 @@ def format_table(columns: list[str], rows: list[list], max_width: int = 40) -> s
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="chanakya-admin", description="Chanakya SQL Agent admin tool")
-    ap.add_argument("--data-dir", help="data folder (default: $CHANAKYA_DATA_DIR or ./data)")
+    ap = argparse.ArgumentParser(prog="sutra-admin", description="Sutra AI admin tool")
+    ap.add_argument("--data-dir", help="data folder (default: $SUTRA_DATA_DIR or ./data)")
     sp = ap.add_subparsers(dest="cmd", required=True)
     c = sp.add_parser("create-user", help="add a user")
     c.add_argument("username")
@@ -70,7 +70,7 @@ def main(argv=None) -> int:
     dr = sp.add_parser("doctor", help="print a health report (redacted, safe to share for repairs)")
     dr.add_argument("--full", action="store_true", help="include users, addresses and recent questions (keep private)")
     dr.add_argument("--no-check", action="store_true", help="do not test the model and database connections")
-    rm = sp.add_parser("repair-mode", help="pause chat for users while an admin repairs Chanakya")
+    rm = sp.add_parser("repair-mode", help="pause chat for users while an admin repairs Sutra AI")
     rm.add_argument("state", choices=["on", "off", "status"])
     v = sp.add_parser("serve", help="run a test web server")
     v.add_argument("--host", default="127.0.0.1")
@@ -79,7 +79,7 @@ def main(argv=None) -> int:
 
     if args.cmd == "serve":
         from .web import create_app
-        os.environ.setdefault("CHANAKYA_DATA_DIR", str(args.data_dir or Path.cwd() / "data"))
+        os.environ.setdefault("SUTRA_DATA_DIR", str(args.data_dir or Path.cwd() / "data"))
         create_app().run(host=args.host, port=args.port, threaded=True)
         return 0
 

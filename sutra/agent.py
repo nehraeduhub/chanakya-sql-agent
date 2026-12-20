@@ -164,7 +164,7 @@ class Agent:
         tables = cat.select_for_question(question, opts.max_schema_chars, opts.max_tables_in_prompt, hint_text)
 
         system = [
-            f"You are Chanakya, an expert {DIALECT_NAMES.get(dialect, dialect)} SQL writer.",
+            f"You are Sutra AI, an expert {DIALECT_NAMES.get(dialect, dialect)} SQL writer.",
             "Write ONE read-only SELECT query that answers the user's question, using only the tables",
             "and columns in the schema below. The question may be in English, Hindi or Hinglish.",
             "",

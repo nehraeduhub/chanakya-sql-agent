@@ -156,7 +156,7 @@ class Executor:
             setup = dbapi.cursor()
             _prepare_readonly(dialect, s.db_type, dbapi, setup, timeout_seconds)
             if dialect == "postgresql":
-                cur = dbapi.cursor(name="chanakya_export")   # server-side cursor: rows arrive in batches
+                cur = dbapi.cursor(name="sutra_export")   # server-side cursor: rows arrive in batches
                 cur.itersize = batch
             elif dialect == "mysql":
                 import pymysql.cursors

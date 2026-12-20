@@ -2,7 +2,7 @@ import json
 import re
 import unittest
 
-from chanakya.web import create_app
+from sutra.web import create_app
 
 from . import fake_llm
 from .helpers import make_demo_db, tmpdir
@@ -15,7 +15,7 @@ class Portal(unittest.TestCase):
         cls.db_path = make_demo_db(cls.tmp.name)
         cls.srv, cls.url = fake_llm.start()
         cls.app = create_app(cls.tmp.name + "/data")
-        cls.store = cls.app.extensions["chanakya_store"]
+        cls.store = cls.app.extensions["sutra_store"]
         cls.store.create_user("admin", "admin-pass-123", "admin")
         cls.store.create_user("viewer", "viewer-pass-123", "user")
 
@@ -147,7 +147,7 @@ class Portal(unittest.TestCase):
         r = c.post("/portal/databases/new", data={
             "csrf_token": csrf, "name": "sneaky", "db_type": "sqlite",
             "database": str(self.store.db_path), "action": "save"}, follow_redirects=True)
-        self.assertIn("belongs to Chanakya", r.get_data(as_text=True))
+        self.assertIn("belongs to Sutra AI", r.get_data(as_text=True))
 
     def test_07_settings_and_security_headers(self):
         c, csrf = self.login()

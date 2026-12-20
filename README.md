@@ -1,6 +1,6 @@
-# ✻ Chanakya SQL Agent
+# ✻ Sutra AI
 
-Ask your database questions in plain English or Hindi. Chanakya sends the question and the
+Ask your database questions in plain English or Hindi. Sutra AI sends the question and the
 database structure to **your own local model** (Qwen on Ollama, or any OpenAI-compatible server),
 checks that the SQL it writes is a single read-only `SELECT`, runs it, shows the result and then
 **explains it in plain words**. It runs completely in-house: nothing goes online.
@@ -63,10 +63,10 @@ The installer asks four things: the port (default 8085), whether other computers
 may open the portal, whether to use HTTPS (recommended), and the admin username and password.
 It then:
 
-- installs Python packages into `/opt/chanakya/venv` (database drivers included),
-- creates a `chanakya` system account and the data folder `/var/lib/chanakya` (readable only by it),
+- installs Python packages into `/opt/sutra/venv` (database drivers included),
+- creates a `sutra` system account and the data folder `/var/lib/sutra` (readable only by it),
 - creates a self-signed HTTPS certificate,
-- sets up and starts the `chanakya` systemd service (with systemd sandboxing),
+- sets up and starts the `sutra` systemd service (with systemd sandboxing),
 - creates your admin account and tells you which Ollama models it found.
 
 When it finishes it prints the address, for example `https://10.0.0.5:8085`. Your browser warns
@@ -75,6 +75,8 @@ once about the self-signed certificate; accept it for this server.
 > If the ufw firewall is on and other computers should reach the portal: `sudo ufw allow 8085/tcp`
 
 **Upgrade later:** `cd chanakya-sql-agent && git pull && sudo ./install.sh` (data and settings are kept).
+Sutra AI was first called Chanakya. If an earlier Chanakya install is on the server, the installer
+moves its users, connections, keys and audit log across to Sutra AI and removes the old service.
 **Remove:** `sudo ./uninstall.sh` (keeps data) or `sudo ./uninstall.sh --purge` (deletes everything).
 
 ## 2. First setup in the portal
@@ -89,7 +91,7 @@ once about the self-signed certificate; accept it for this server.
    you if the login can change data. Then **Save**.
 4. Open **Chat** and ask.
 
-Passwords and API keys are encrypted (Fernet/AES) with a key in `/var/lib/chanakya/secret.key`,
+Passwords and API keys are encrypted (Fernet/AES) with a key in `/var/lib/sutra/secret.key`,
 which only the service account can read. Portal user passwords are stored as salted hashes.
 
 ## 3. Use a read-only database login (important)
@@ -99,24 +101,24 @@ read-only. Ideally give it only the tables or views it needs.
 
 ```sql
 -- PostgreSQL
-CREATE ROLE chanakya_ro LOGIN PASSWORD 'choose-a-strong-one';
-GRANT CONNECT ON DATABASE hrdb TO chanakya_ro;
-GRANT USAGE ON SCHEMA public TO chanakya_ro;
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO chanakya_ro;
+CREATE ROLE sutra_ro LOGIN PASSWORD 'choose-a-strong-one';
+GRANT CONNECT ON DATABASE hrdb TO sutra_ro;
+GRANT USAGE ON SCHEMA public TO sutra_ro;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO sutra_ro;
 
 -- MySQL / MariaDB
-CREATE USER 'chanakya_ro'@'10.0.0.5' IDENTIFIED BY 'choose-a-strong-one';
-GRANT SELECT ON hrdb.* TO 'chanakya_ro'@'10.0.0.5';
+CREATE USER 'sutra_ro'@'10.0.0.5' IDENTIFIED BY 'choose-a-strong-one';
+GRANT SELECT ON hrdb.* TO 'sutra_ro'@'10.0.0.5';
 
 -- SQL Server
-CREATE LOGIN chanakya_ro WITH PASSWORD = 'choose-a-strong-one';
-USE hrdb; CREATE USER chanakya_ro FOR LOGIN chanakya_ro;
-ALTER ROLE db_datareader ADD MEMBER chanakya_ro;
+CREATE LOGIN sutra_ro WITH PASSWORD = 'choose-a-strong-one';
+USE hrdb; CREATE USER sutra_ro FOR LOGIN sutra_ro;
+ALTER ROLE db_datareader ADD MEMBER sutra_ro;
 
 -- Oracle
-CREATE USER chanakya_ro IDENTIFIED BY "choose-a-strong-one";
-GRANT CREATE SESSION TO chanakya_ro;
-GRANT SELECT ON hr.personnel TO chanakya_ro;   -- repeat per table or view
+CREATE USER sutra_ro IDENTIFIED BY "choose-a-strong-one";
+GRANT CREATE SESSION TO sutra_ro;
+GRANT SELECT ON hr.personnel TO sutra_ro;   -- repeat per table or view
 ```
 
 Better still, create **views** that leave out columns nobody should query (Aadhaar, phone,
@@ -182,7 +184,7 @@ Keys: **Enter** sends, **Shift+Enter** new line, **↑/↓** previous questions,
 7. If a list stops at the row limit, a `COUNT(*)` of the same query shows how many rows match in
    total, and **Export all rows** streams the full result as CSV straight from the database.
 8. Every question, its SQL, the outcome and who asked is written to the audit log
-   (**Audit log** page and `/var/lib/chanakya/audit.jsonl`, ready for your SIEM).
+   (**Audit log** page and `/var/lib/sutra/audit.jsonl`, ready for your SIEM).
 
 ## 7. In-house only, and repairs with Claude Code
 
@@ -193,7 +195,7 @@ network. Three things keep it that way:
    public internet is refused when you save it, test it, or ask a question.
 2. **Kernel firewall for the service**: the installer adds `IPAddressDeny=any` and allows only this
    server and private ranges (10.x, 172.16 to 31.x, 192.168.x). If your office network uses another
-   internal range, add it: `sudo CHANAKYA_ALLOW_NETWORKS=164.100.0.0/16 ./install.sh`.
+   internal range, add it: `sudo SUTRA_ALLOW_NETWORKS=164.100.0.0/16 ./install.sh`.
 3. **No outside files**: the web pages load nothing from the internet, and a strict Content Security
    Policy stops them from connecting anywhere but the server itself.
 
@@ -214,10 +216,10 @@ does pulling a model into Ollama.
 4. Close the server's internet access again.
 
 While connected, Claude Code sends the code and whatever it reads to Anthropic's servers, so the
-rules in `CLAUDE.md` forbid it from reading employee data or Chanakya's data folder, and that folder
-belongs to the `chanakya` service account, so it cannot be read without your sudo approval.
+rules in `CLAUDE.md` forbid it from reading employee data or Sutra AI's data folder, and that folder
+belongs to the `sutra` service account, so it cannot be read without your sudo approval.
 
-The same report is available any time with `sudo chanakya-admin doctor` (add `--full` for an
+The same report is available any time with `sudo sutra-admin doctor` (add `--full` for an
 unredacted copy to keep on the server).
 
 ## 8. Large databases (lakhs of rows)
@@ -240,21 +242,21 @@ unredacted copy to keep on the server).
 ## 9. Admin tool
 
 ```bash
-sudo chanakya-admin users                       # list portal users
-sudo chanakya-admin create-user ravi            # add a chat-only user (asks for password)
-sudo chanakya-admin create-user ops --role admin
-sudo chanakya-admin set-password admin          # reset a password
-sudo chanakya-admin check                       # test the default model and every database
-sudo chanakya-admin ask "how many units are there?" --csv /tmp/units.csv
-sudo chanakya-admin doctor                      # redacted health report
-sudo chanakya-admin repair-mode on              # pause chat for users (off to reopen)
+sudo sutra-admin users                       # list portal users
+sudo sutra-admin create-user ravi            # add a chat-only user (asks for password)
+sudo sutra-admin create-user ops --role admin
+sudo sutra-admin set-password admin          # reset a password
+sudo sutra-admin check                       # test the default model and every database
+sudo sutra-admin ask "how many units are there?" --csv /tmp/units.csv
+sudo sutra-admin doctor                      # redacted health report
+sudo sutra-admin repair-mode on              # pause chat for users (off to reopen)
 ```
 
-Logs: `sudo journalctl -u chanakya -f`. Settings file: `/etc/chanakya/chanakya.env`.
+Logs: `sudo journalctl -u sutra -f`. Settings file: `/etc/sutra/sutra.env`.
 
 ## 10. Backups
 
-Back up the whole `/var/lib/chanakya` folder. It holds the users, connections, examples, audit log
+Back up the whole `/var/lib/sutra` folder. It holds the users, connections, examples, audit log
 and `secret.key`. **Without `secret.key`, saved database passwords cannot be decrypted**: keep the
 backup as safe as the passwords themselves.
 
@@ -269,7 +271,7 @@ pip download -d wheels pip setuptools wheel ".[all]"
 ```
 
 Scan and copy the folder to the server, then install with
-`sudo CHANAKYA_OFFLINE_WHEELS=$PWD/wheels ./install.sh`. The installer then installs only from that folder.
+`sudo SUTRA_OFFLINE_WHEELS=$PWD/wheels ./install.sh`. The installer then installs only from that folder.
 
 ## 12. Troubleshooting
 
@@ -281,7 +283,7 @@ Scan and copy the folder to the server, then install with
   For encrypted connections or Windows-only options, use *SQL Server (ODBC driver)* after installing
   Microsoft's `msodbcsql18` package, and add options such as `TrustServerCertificate=yes`.
 - **Oracle**: put the *service name* in the database field.
-- **SQLite**: the `chanakya` account must be able to read the file. Files under `/home` are readable
+- **SQLite**: the `sutra` account must be able to read the file. Files under `/home` are readable
   only if their permissions allow it.
 - **Wrong tables or columns**: add notes and examples (section 4), hide unrelated tables, or try a
   bigger or SQL-tuned model such as XiYanSQL-QwenCoder or Arctic-Text2SQL.
@@ -295,10 +297,10 @@ python -m unittest discover -s tests -t .      # 42 tests, uses a stand-in model
 
 # Real PostgreSQL with 2 lakh made-up employees (8 more tests):
 psql -d hrdemo -f sample/make_pg_demo.sql
-CHANAKYA_TEST_PG_URL=postgresql://chanakya_ro:PASS@127.0.0.1:5432/hrdemo python -m unittest tests.test_postgres
+SUTRA_TEST_PG_URL=postgresql://sutra_ro:PASS@127.0.0.1:5432/hrdemo python -m unittest tests.test_postgres
 python sample/make_sample_db.py                # made-up HR database: sample/demo.db
-chanakya-admin --data-dir ./data create-user admin --role admin
-chanakya-admin --data-dir ./data serve         # http://127.0.0.1:8085
+sutra-admin --data-dir ./data create-user admin --role admin
+sutra-admin --data-dir ./data serve         # http://127.0.0.1:8085
 ```
 
 `tests/fake_llm.py` is a stand-in model server for tests. It returns fixed SQL and does not measure

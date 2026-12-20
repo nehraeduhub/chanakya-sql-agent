@@ -1,8 +1,8 @@
 import unittest
 
-from chanakya.agent import Agent, AgentOptions, DatabaseProfile, parse_examples
-from chanakya.executor import DBSettings, Executor, ExecutionError
-from chanakya.llm import LLMConfig
+from sutra.agent import Agent, AgentOptions, DatabaseProfile, parse_examples
+from sutra.executor import DBSettings, Executor, ExecutionError
+from sutra.llm import LLMConfig
 
 from . import fake_llm
 from .helpers import make_demo_db, tmpdir
@@ -123,7 +123,7 @@ if __name__ == "__main__":
 
 class LearnedCodes(unittest.TestCase):
     def test_sqlite_sampling_and_privacy(self):
-        from chanakya.values import is_sensitive
+        from sutra.values import is_sensitive
         with tmpdir() as t:
             db = DatabaseProfile("Demo", DBSettings("sqlite", database=make_demo_db(t), key="codes"))
             cat = Agent().catalog(db)
@@ -144,7 +144,7 @@ class LearnedCodes(unittest.TestCase):
 
 class CountQuery(unittest.TestCase):
     def test_count_sql_drops_order_by(self):
-        from chanakya.validator import QueryValidator
+        from sutra.validator import QueryValidator
         v = QueryValidator("tsql", known_tables={"personnel"})
         c = v.count_sql("SELECT name FROM personnel ORDER BY name")
         self.assertNotIn("ORDER", c.upper())

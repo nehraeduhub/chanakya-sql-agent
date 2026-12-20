@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Chanakya SQL Agent - one-command installer for Ubuntu (22.04 / 24.04 / later).
+# Sutra AI - one-command installer for Ubuntu (22.04 / 24.04 / later).
 #
-#   git clone https://github.com/<you>/chanakya-sql-agent.git && cd chanakya-sql-agent && sudo ./install.sh
+#   git clone https://github.com/nehraeduhub/chanakya-sql-agent.git && cd chanakya-sql-agent && sudo ./install.sh
 #
 # Run it again at any time to upgrade: your settings, users and saved passwords are kept.
-# Unattended install:  sudo CHANAKYA_ADMIN_USER=admin CHANAKYA_PORT=8085 ./install.sh -y
-#   (you are asked for the admin password unless CHANAKYA_ADMIN_PASSWORD is set or an admin exists)
+# Unattended install:  sudo SUTRA_ADMIN_USER=admin SUTRA_PORT=8085 ./install.sh -y
+#   (you are asked for the admin password unless SUTRA_ADMIN_PASSWORD is set or an admin exists)
 set -euo pipefail
 
-APP_DIR=/opt/chanakya
-DATA_DIR=/var/lib/chanakya
-CONF_DIR=/etc/chanakya
-SERVICE=chanakya
-SVC_USER=chanakya
+APP_DIR=/opt/sutra
+DATA_DIR=/var/lib/sutra
+CONF_DIR=/etc/sutra
+SERVICE=sutra
+SVC_USER=sutra
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 YES=0
@@ -29,33 +29,56 @@ ask()  { # ask "question" default -> echoes answer
 }
 
 [[ $EUID -eq 0 ]] || die "Run with sudo:  sudo ./install.sh"
-[[ -f "$SRC_DIR/pyproject.toml" && -d "$SRC_DIR/chanakya" ]] || die "Run this from the chanakya-sql-agent folder."
+[[ -f "$SRC_DIR/pyproject.toml" && -d "$SRC_DIR/sutra" ]] || die "Run this from the chanakya-sql-agent folder."
 command -v apt-get >/dev/null || die "This installer is for Ubuntu/Debian (apt). See README for other systems."
 
+# ---------------------------------------------------------------- move an old "Chanakya" install
+# Sutra AI was first called Chanakya. Users, saved connections, keys and the audit log move across.
+if [[ -f /etc/chanakya/chanakya.env && ! -e "$CONF_DIR" ]]; then
+  say "Found the earlier Chanakya install. Moving its data and settings to Sutra AI."
+  systemctl disable --now chanakya >/dev/null 2>&1 || true
+  mv /etc/chanakya "$CONF_DIR"
+  mv "$CONF_DIR/chanakya.env" "$CONF_DIR/sutra.env"
+  sed -i 's/CHANAKYA_/SUTRA_/g; s#/var/lib/chanakya#/var/lib/sutra#g' "$CONF_DIR/sutra.env"
+  if [[ -d /var/lib/chanakya ]]; then
+    [[ -f /var/lib/chanakya/chanakya.db ]] && mv /var/lib/chanakya/chanakya.db /var/lib/chanakya/sutra.db
+    mv /var/lib/chanakya "$DATA_DIR"
+    rm -rf "$DATA_DIR/.gunicorn"
+  fi
+  rm -f /etc/systemd/system/chanakya.service /usr/local/bin/chanakya-admin
+  rm -rf /opt/chanakya
+  id "$SVC_USER" >/dev/null 2>&1 || useradd --system --home-dir "$DATA_DIR" --shell /usr/sbin/nologin "$SVC_USER"
+  chown -R "$SVC_USER:$SVC_USER" "$DATA_DIR"
+  chown -R root:"$SVC_USER" "$CONF_DIR"
+  userdel chanakya >/dev/null 2>&1 || true
+  systemctl daemon-reload || true
+  ok "Moved. Your users, databases, models and audit log are kept."
+fi
+
 UPGRADE=0
-[[ -f "$CONF_DIR/chanakya.env" ]] && UPGRADE=1
-CLI_ALLOW_NETS="${CHANAKYA_ALLOW_NETWORKS-__unset__}"   # a value given on the command line wins on upgrade
+[[ -f "$CONF_DIR/sutra.env" ]] && UPGRADE=1
+CLI_ALLOW_NETS="${SUTRA_ALLOW_NETWORKS-__unset__}"   # a value given on the command line wins on upgrade
 
 # ---------------------------------------------------------------- settings
 if [[ $UPGRADE -eq 1 ]]; then
   say "Existing install found. Upgrading and keeping your data and settings."
   # shellcheck disable=SC1091
-  source "$CONF_DIR/chanakya.env"
-  PORT="${CHANAKYA_PORT:-8085}"; BIND="${CHANAKYA_BIND:-0.0.0.0}"; HTTPS="${CHANAKYA_HTTPS:-1}"
-  ALLOW_NETS="${CHANAKYA_ALLOW_NETWORKS:-}"
+  source "$CONF_DIR/sutra.env"
+  PORT="${SUTRA_PORT:-8085}"; BIND="${SUTRA_BIND:-0.0.0.0}"; HTTPS="${SUTRA_HTTPS:-1}"
+  ALLOW_NETS="${SUTRA_ALLOW_NETWORKS:-}"
   [[ "$CLI_ALLOW_NETS" == "__unset__" ]] || ALLOW_NETS="$CLI_ALLOW_NETS"
 else
-  say "Installing Chanakya SQL Agent"
-  PORT="${CHANAKYA_PORT:-$(ask "Port for the web portal" 8085)}"
+  say "Installing Sutra AI"
+  PORT="${SUTRA_PORT:-$(ask "Port for the web portal" 8085)}"
   if ! [[ "$PORT" =~ ^[0-9]+$ ]] || (( PORT < 1 || PORT > 65535 )); then die "Port must be a number from 1 to 65535."; fi
-  BIND_ANS="${CHANAKYA_BIND:-$(ask "Open the portal to other computers on your network? (y = 0.0.0.0, n = this server only)" y)}"
+  BIND_ANS="${SUTRA_BIND:-$(ask "Open the portal to other computers on your network? (y = 0.0.0.0, n = this server only)" y)}"
   case "$BIND_ANS" in y|Y|yes|0.0.0.0) BIND=0.0.0.0 ;; n|N|no|127.0.0.1) BIND=127.0.0.1 ;; *) BIND="$BIND_ANS" ;; esac
-  HTTPS_ANS="${CHANAKYA_HTTPS_ANSWER:-$(ask "Use HTTPS with a self-signed certificate? (recommended, passwords are typed in the portal)" y)}"
+  HTTPS_ANS="${SUTRA_HTTPS_ANSWER:-$(ask "Use HTTPS with a self-signed certificate? (recommended, passwords are typed in the portal)" y)}"
   case "$HTTPS_ANS" in y|Y|yes|1) HTTPS=1 ;; *) HTTPS=0 ;; esac
-  ALLOW_NETS="${CHANAKYA_ALLOW_NETWORKS:-}"
+  ALLOW_NETS="${SUTRA_ALLOW_NETWORKS:-}"
 fi
 # Only digits, dots, colons, slashes, commas and spaces are accepted in the network list.
-[[ "$ALLOW_NETS" =~ ^[0-9a-fA-F.:/,\ ]*$ ]] || die "CHANAKYA_ALLOW_NETWORKS may contain only addresses like 100.64.0.0/10"
+[[ "$ALLOW_NETS" =~ ^[0-9a-fA-F.:/,\ ]*$ ]] || die "SUTRA_ALLOW_NETWORKS may contain only addresses like 100.64.0.0/10"
 
 # ---------------------------------------------------------------- packages
 export DEBIAN_FRONTEND=noninteractive
@@ -86,9 +109,9 @@ tar -C "$SRC_DIR" --exclude=.git --exclude=data --exclude=wheels --exclude='*.py
 rm -rf "$APP_DIR/src"
 mv "$APP_DIR/src.new" "$APP_DIR/src"
 [[ -d "$APP_DIR/venv" ]] || python3 -m venv "$APP_DIR/venv"
-if [[ -n "${CHANAKYA_OFFLINE_WHEELS:-}" ]]; then
-  [[ -d "$CHANAKYA_OFFLINE_WHEELS" ]] || die "Wheel folder not found: $CHANAKYA_OFFLINE_WHEELS"
-  PIP_OFFLINE=(--no-index --find-links "$CHANAKYA_OFFLINE_WHEELS")
+if [[ -n "${SUTRA_OFFLINE_WHEELS:-}" ]]; then
+  [[ -d "$SUTRA_OFFLINE_WHEELS" ]] || die "Wheel folder not found: $SUTRA_OFFLINE_WHEELS"
+  PIP_OFFLINE=(--no-index --find-links "$SUTRA_OFFLINE_WHEELS")
 else
   PIP_OFFLINE=()
 fi
@@ -103,7 +126,7 @@ if [[ "$HTTPS" == "1" && ! -f "$CONF_DIR/tls/cert.pem" ]]; then
   HOST=$(hostname -f 2>/dev/null || hostname)
   SAN="DNS:$HOST,DNS:localhost,IP:127.0.0.1"
   for ip in $(hostname -I 2>/dev/null); do [[ "$ip" == *:* ]] || SAN="$SAN,IP:$ip"; done
-  openssl req -x509 -newkey rsa:3072 -sha256 -days 825 -nodes -subj "/CN=$HOST/O=Chanakya SQL Agent" \
+  openssl req -x509 -newkey rsa:3072 -sha256 -days 825 -nodes -subj "/CN=$HOST/O=Sutra AI" \
     -addext "subjectAltName=$SAN" -keyout "$CONF_DIR/tls/key.pem" -out "$CONF_DIR/tls/cert.pem" 2>/dev/null
   chown root:"$SVC_USER" "$CONF_DIR/tls/key.pem" "$CONF_DIR/tls/cert.pem"
   chmod 640 "$CONF_DIR/tls/key.pem" "$CONF_DIR/tls/cert.pem"
@@ -111,34 +134,34 @@ if [[ "$HTTPS" == "1" && ! -f "$CONF_DIR/tls/cert.pem" ]]; then
 fi
 
 # ---------------------------------------------------------------- config + service
-cat > "$CONF_DIR/chanakya.env" <<EOF
-# Chanakya SQL Agent service settings. Run 'sudo ./install.sh' again after editing.
-CHANAKYA_DATA_DIR=$DATA_DIR
-CHANAKYA_PORT=$PORT
-CHANAKYA_BIND=$BIND
-CHANAKYA_HTTPS=$HTTPS
+cat > "$CONF_DIR/sutra.env" <<EOF
+# Sutra AI service settings. Run 'sudo ./install.sh' again after editing.
+SUTRA_DATA_DIR=$DATA_DIR
+SUTRA_PORT=$PORT
+SUTRA_BIND=$BIND
+SUTRA_HTTPS=$HTTPS
 # Extra internal networks besides 10/8, 172.16/12, 192.168/16 (comma separated), e.g. 100.64.0.0/10
-CHANAKYA_ALLOW_NETWORKS=$ALLOW_NETS
+SUTRA_ALLOW_NETWORKS=$ALLOW_NETS
 EOF
-chown root:"$SVC_USER" "$CONF_DIR/chanakya.env"
-chmod 640 "$CONF_DIR/chanakya.env"
+chown root:"$SVC_USER" "$CONF_DIR/sutra.env"
+chmod 640 "$CONF_DIR/sutra.env"
 
 TLS_ARGS=""
 [[ "$HTTPS" == "1" ]] && TLS_ARGS="--certfile $CONF_DIR/tls/cert.pem --keyfile $CONF_DIR/tls/key.pem"
 
 cat > /etc/systemd/system/$SERVICE.service <<EOF
 [Unit]
-Description=Chanakya SQL Agent (offline chat-to-SQL portal)
+Description=Sutra AI (offline chat-to-SQL portal)
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 User=$SVC_USER
 Group=$SVC_USER
-EnvironmentFile=$CONF_DIR/chanakya.env
+EnvironmentFile=$CONF_DIR/sutra.env
 WorkingDirectory=$DATA_DIR
 ExecStart=$APP_DIR/venv/bin/gunicorn --workers 1 --worker-class gthread --threads 16 --timeout 120 \\
-  --bind $BIND:$PORT $TLS_ARGS --access-logfile - chanakya.wsgi:app
+  --bind $BIND:$PORT $TLS_ARGS --access-logfile - sutra.wsgi:app
 Restart=on-failure
 RestartSec=3
 UMask=0077
@@ -163,27 +186,27 @@ AmbientCapabilities=
 WantedBy=multi-user.target
 EOF
 
-cat > /usr/local/bin/chanakya-admin <<EOF
+cat > /usr/local/bin/sutra-admin <<EOF
 #!/usr/bin/env bash
-# Runs the Chanakya admin tool as the service user, on the live data folder.
-exec sudo -u $SVC_USER env CHANAKYA_DATA_DIR=$DATA_DIR $APP_DIR/venv/bin/chanakya-admin "\$@"
+# Runs the Sutra AI admin tool as the service user, on the live data folder.
+exec sudo -u $SVC_USER env SUTRA_DATA_DIR=$DATA_DIR $APP_DIR/venv/bin/sutra-admin "\$@"
 EOF
-chmod 755 /usr/local/bin/chanakya-admin
+chmod 755 /usr/local/bin/sutra-admin
 
 systemctl daemon-reload
 systemctl enable "$SERVICE" >/dev/null 2>&1
 systemctl restart "$SERVICE"
 
 # ---------------------------------------------------------------- admin account
-NUSERS=$(sudo -u "$SVC_USER" env CHANAKYA_DATA_DIR="$DATA_DIR" "$APP_DIR/venv/bin/python" -c \
-  'import os; from chanakya.store import Store; print(Store(os.environ["CHANAKYA_DATA_DIR"]).user_count())')
+NUSERS=$(sudo -u "$SVC_USER" env SUTRA_DATA_DIR="$DATA_DIR" "$APP_DIR/venv/bin/python" -c \
+  'import os; from sutra.store import Store; print(Store(os.environ["SUTRA_DATA_DIR"]).user_count())')
 if [[ "$NUSERS" == "0" ]]; then
-  ADMIN="${CHANAKYA_ADMIN_USER:-$(ask "Admin username for the portal" admin)}"
-  if [[ -n "${CHANAKYA_ADMIN_PASSWORD:-}" ]]; then
-    printf '%s\n' "$CHANAKYA_ADMIN_PASSWORD" | /usr/local/bin/chanakya-admin create-user "$ADMIN" --role admin --password-stdin
+  ADMIN="${SUTRA_ADMIN_USER:-$(ask "Admin username for the portal" admin)}"
+  if [[ -n "${SUTRA_ADMIN_PASSWORD:-}" ]]; then
+    printf '%s\n' "$SUTRA_ADMIN_PASSWORD" | /usr/local/bin/sutra-admin create-user "$ADMIN" --role admin --password-stdin
   else
     say "Choose a password for $ADMIN (at least 8 characters)"
-    until /usr/local/bin/chanakya-admin create-user "$ADMIN" --role admin </dev/tty; do
+    until /usr/local/bin/sutra-admin create-user "$ADMIN" --role admin </dev/tty; do
       say "Let's try that again."
     done
   fi
@@ -196,7 +219,7 @@ for _ in $(seq 1 30); do
   sleep 1
 done
 if curl -fsk "$SCHEME://127.0.0.1:$PORT/healthz" >/dev/null 2>&1; then
-  ok "Chanakya is running"
+  ok "Sutra AI is running"
 else
   die "The service did not start. See:  sudo journalctl -u $SERVICE -n 50"
 fi
@@ -213,8 +236,8 @@ IP=$(hostname -I 2>/dev/null | awk '{print $1}')
 echo
 ok "Open the portal:  $SCHEME://${IP:-127.0.0.1}:$PORT"
 echo "   In-house only: the service can reach only this server and private networks (10.x, 172.16-31.x, 192.168.x)."
-echo "   If your model or database uses another internal range, add it:  sudo CHANAKYA_ALLOW_NETWORKS=a.b.c.d/16 ./install.sh"
+echo "   If your model or database uses another internal range, add it:  sudo SUTRA_ALLOW_NETWORKS=a.b.c.d/16 ./install.sh"
 echo "   Sign in, then add your model (Models) and your database (Databases)."
-echo "   Admin tool:      sudo chanakya-admin --help"
+echo "   Admin tool:      sudo sutra-admin --help"
 echo "   Logs:            sudo journalctl -u $SERVICE -f"
 echo "   Upgrade later:   git pull && sudo ./install.sh"

@@ -3,8 +3,8 @@ import re
 import unittest
 from unittest import mock
 
-from chanakya.netguard import check_host, check_url
-from chanakya.web import create_app
+from sutra.netguard import check_host, check_url
+from sutra.web import create_app
 
 from . import fake_llm
 from .helpers import make_demo_db, tmpdir
@@ -20,7 +20,7 @@ class OfflineLock(unittest.TestCase):
         self.assertFalse(check_url("https://8.8.8.8/v1")[0])
 
     def test_extra_internal_range(self):
-        with mock.patch.dict(os.environ, {"CHANAKYA_ALLOW_NETWORKS": "100.64.0.0/10, 164.100.0.0/16"}):
+        with mock.patch.dict(os.environ, {"SUTRA_ALLOW_NETWORKS": "100.64.0.0/10, 164.100.0.0/16"}):
             self.assertTrue(check_host("164.100.5.9")[0])
             self.assertTrue(check_host("100.70.1.1")[0])
             self.assertFalse(check_host("8.8.8.8")[0])
@@ -33,7 +33,7 @@ class RepairAndLock(unittest.TestCase):
         cls.db_path = make_demo_db(cls.tmp.name)
         cls.srv, cls.url = fake_llm.start()
         cls.app = create_app(cls.tmp.name + "/data")
-        cls.store = cls.app.extensions["chanakya_store"]
+        cls.store = cls.app.extensions["sutra_store"]
         cls.store.create_user("boss", "boss-pass-123", "admin")
         cls.store.create_user("clerk", "clerk-pass-123", "user")
         cls.store.save_model({"name": "Q", "provider": "ollama", "base_url": cls.url, "model": "m",

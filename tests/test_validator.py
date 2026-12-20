@@ -1,6 +1,6 @@
 import unittest
 
-from chanakya.validator import QueryValidator, extract_sql
+from sutra.validator import QueryValidator, extract_sql
 
 KNOWN = {"personnel", "units", "leave_applications", "dbo.personnel"}
 

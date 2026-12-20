@@ -1,4 +1,4 @@
-// Chanakya chat screen. No outside libraries; all text is inserted with textContent.
+// Sutra AI chat screen. No outside libraries; all text is inserted with textContent.
 (() => {
   "use strict";
   const boot = JSON.parse(document.getElementById("boot").textContent);
@@ -10,7 +10,7 @@
   let history = [];          // [{question, sql}] sent for follow-ups
   let last = null;           // last result {question, sql, columns, rows}
   let busy = false, aborter = null, timer = null, started = 0;
-  const inputHistory = JSON.parse(localStorage.getItem("chanakya.inputs") || "[]");
+  const inputHistory = JSON.parse(localStorage.getItem("sutra.inputs") || "[]");
   let histIdx = inputHistory.length;
 
   // ------------------------------------------------------------------ helpers
@@ -161,7 +161,7 @@
     boot.dbs.forEach((d) => { const o = el("option", null, d.name); o.value = d.id; if (d.default) o.selected = true; dbSel.appendChild(o); });
     if (!boot.models.length) modelSel.appendChild(el("option", null, "none yet"));
     boot.models.forEach((m) => { const o = el("option", null, m.name + " (" + m.model + ")"); o.value = m.id; if (m.default) o.selected = true; modelSel.appendChild(o); });
-    const saved = JSON.parse(localStorage.getItem("chanakya.pick") || "{}");
+    const saved = JSON.parse(localStorage.getItem("sutra.pick") || "{}");
     if (saved.db && boot.dbs.some((d) => String(d.id) === String(saved.db))) dbSel.value = saved.db;
     if (saved.model && boot.models.some((m) => String(m.id) === String(saved.model))) modelSel.value = saved.model;
     updateCwd();
@@ -170,7 +170,7 @@
     const db = boot.dbs.find((d) => String(d.id) === dbSel.value);
     const m = boot.models.find((x) => String(x.id) === modelSel.value);
     $("cwd").textContent = "database: " + (db ? db.name + " (" + db.type + ")" : "none") + "  ·  model: " + (m ? m.model : "none") + "  ·  signed in as " + boot.username;
-    localStorage.setItem("chanakya.pick", JSON.stringify({ db: dbSel.value, model: modelSel.value }));
+    localStorage.setItem("sutra.pick", JSON.stringify({ db: dbSel.value, model: modelSel.value }));
   }
   dbSel.addEventListener("change", () => { history = []; updateCwd(); info("Switched database. Follow-up memory cleared."); });
   modelSel.addEventListener("change", updateCwd);
@@ -318,7 +318,7 @@
 
   function csvName(question) {
     const base = (question || "result").toLowerCase().replace(/[^a-z0-9\u0900-\u097f]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "result";
-    return "chanakya-" + base + "-" + new Date().toISOString().slice(0, 16).replace(/[:T]/g, "") + ".csv";
+    return "sutra-" + base + "-" + new Date().toISOString().slice(0, 16).replace(/[:T]/g, "") + ".csv";
   }
 
   async function saveExample(snap, btn) {
@@ -453,7 +453,7 @@
     if (!text || busy) return;
     q.value = ""; autosize(); suggest.hidden = true;
     if (inputHistory[inputHistory.length - 1] !== text) inputHistory.push(text);
-    localStorage.setItem("chanakya.inputs", JSON.stringify(inputHistory.slice(-100)));
+    localStorage.setItem("sutra.inputs", JSON.stringify(inputHistory.slice(-100)));
     histIdx = inputHistory.length;
     if (text.startsWith("/")) {
       if (!text.toLowerCase().startsWith("/run")) userEcho(text);

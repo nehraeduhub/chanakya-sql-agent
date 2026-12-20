@@ -44,16 +44,16 @@ def _host_kind(host: str) -> str:
 def build_report(store: Store, redact: bool = True, check_connections: bool = True) -> str:
     s = store.settings()
     lines = [
-        "# Chanakya health report",
+        "# Sutra AI health report",
         f"- Created: {dt.datetime.now().astimezone().isoformat(timespec='seconds')}",
-        f"- Chanakya {__version__}, Python {platform.python_version()}, {platform.platform()}",
+        f"- Sutra AI {__version__}, Python {platform.python_version()}, {platform.platform()}",
         f"- Redacted: {'yes (no passwords, users, addresses, questions or data)' if redact else 'NO - keep on this server'}",
         "",
         "## Settings",
     ]
     for k in sorted(s):
         lines.append(f"- {k} = {s[k]}")
-    env = {k: os.environ.get(k, "") for k in ("CHANAKYA_HTTPS", "CHANAKYA_BIND", "CHANAKYA_PORT", "CHANAKYA_ALLOW_NETWORKS")}
+    env = {k: os.environ.get(k, "") for k in ("SUTRA_HTTPS", "SUTRA_BIND", "SUTRA_PORT", "SUTRA_ALLOW_NETWORKS")}
     lines.append("- service: " + ", ".join(f"{k}={v or '-'}" for k, v in env.items()))
     users = store.list_users()
     lines += ["", "## Users", f"- {len(users)} users, {sum(u['role'] == 'admin' for u in users)} admins"]

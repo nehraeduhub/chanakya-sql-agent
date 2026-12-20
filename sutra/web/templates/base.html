@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}Chanakya{% endblock %} · Chanakya SQL Agent</title>
+<title>{% block title %}Sutra AI{% endblock %} · Sutra AI</title>
 <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}">
 {% if user %}<meta name="csrf-token" content="{{ csrf_token() }}">{% endif %}
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
@@ -11,7 +11,7 @@
 <body class="{% block bodyclass %}portal{% endblock %}">
 {% if user %}
 <header class="topbar">
-  <a class="brand" href="/"><span class="star">✻</span> Chanakya</a>
+  <a class="brand" href="/"><span class="star">✻</span> Sutra AI</a>
   <nav>
     <a href="/" class="{{ 'on' if request.path == '/' }}">Chat</a>
     {% if user.role == 'admin' %}

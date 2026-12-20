@@ -1,6 +1,6 @@
 """Runs against a real PostgreSQL loaded with sample/make_pg_demo.sql (2 lakh made-up employees).
 
-    CHANAKYA_TEST_PG_URL=postgresql://chanakya_ro:pass@127.0.0.1:5432/hrdemo python -m unittest tests.test_postgres
+    SUTRA_TEST_PG_URL=postgresql://sutra_ro:pass@127.0.0.1:5432/hrdemo python -m unittest tests.test_postgres
 
 Skipped when the variable is not set. Use a read-only login, as in production.
 """
@@ -10,13 +10,13 @@ import time
 import unittest
 from urllib.parse import urlparse
 
-from chanakya.agent import Agent, AgentOptions, DatabaseProfile
-from chanakya.executor import DBSettings, ExecutionError, Executor
-from chanakya.llm import LLMConfig
+from sutra.agent import Agent, AgentOptions, DatabaseProfile
+from sutra.executor import DBSettings, ExecutionError, Executor
+from sutra.llm import LLMConfig
 
 from . import fake_llm
 
-URL = os.environ.get("CHANAKYA_TEST_PG_URL")
+URL = os.environ.get("SUTRA_TEST_PG_URL")
 
 RULES = [
     (("serving", "rank"), "SELECT rank_code, COUNT(*) AS employees FROM hr.employees WHERE status = 'S' "
@@ -32,7 +32,7 @@ RULES = [
 ]
 
 
-@unittest.skipUnless(URL, "set CHANAKYA_TEST_PG_URL to run PostgreSQL tests")
+@unittest.skipUnless(URL, "set SUTRA_TEST_PG_URL to run PostgreSQL tests")
 class RealPostgres(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

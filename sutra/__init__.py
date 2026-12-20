@@ -1,7 +1,7 @@
-"""Chanakya SQL Agent: ask your database questions in plain language, answered by a local LLM.
+"""Sutra AI: ask your database questions in plain language, answered by a local LLM.
 
 Everything runs on your own server. The model sees only the database structure
 (tables and columns) unless you switch on result summaries.
 """
 
-__version__ = "1.2.0"
+__version__ = "1.3.0"
